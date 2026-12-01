@@ -41,8 +41,8 @@ logs/        prediction log (gitignored at run time)
 python -m pip install -r requirements.txt
 ```
 
-`requirements.txt` pins every direct dependency. PyTorch is installed from the CPU wheel index
-(`--extra-index-url https://download.pytorch.org/whl/cpu`) because no GPU is used.
+`requirements.txt` pins every direct dependency, including a CPU-only PyTorch build declared
+with an extra wheel index inside `requirements.txt`, because no GPU is used.
 
 All scripts are run **from the repository root** with the root on `PYTHONPATH`, so that
 `import src`, `import app`, `import guardrails` and `import mlops` resolve:

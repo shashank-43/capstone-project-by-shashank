@@ -26,3 +26,6 @@ logs/predictions.jsonl
 
 # Brief / non-text inputs are not part of the deliverable
 *.pdf
+
+# Local working notes (not part of the submitted deliverable)
+CAPSTONE_EVAL_NOTES.md
