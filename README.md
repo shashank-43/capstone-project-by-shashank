@@ -1,22 +1,22 @@
 # Capstone Project by Shashank
 
-Zomato Order Intelligence Platform: Delivery-Time, Cancellation-Risk and Support-Assistant System.
+**Zomato Order Intelligence Platform: Delivery-Time, Cancellation-Risk and Support-Assistant System.**
 
-A single, reproducible, production-minded machine-learning system built on a synthetic food-delivery
-dataset: cleaned and audited orders, a delivery-time (ETA) regressor, a cancellation-risk classifier with
-business-cost thresholding, a PyTorch challenger, customer segmentation, anomaly detection, an item-based
-restaurant recommender, a retrieval-augmented support assistant with guardrails, and a monitored FastAPI
-service.
+A single, reproducible, production-minded machine-learning system built on a synthetic
+food-delivery dataset: cleaned and audited orders, a delivery-time (ETA) regressor, a
+cancellation-risk classifier with business-cost thresholding, a PyTorch challenger, customer
+segmentation, anomaly detection, an item-based restaurant recommender, a retrieval-augmented
+support assistant with guardrails, and a monitored FastAPI service.
 
-> The dataset is synthetic and is produced by `data/generate_data.py` (seed 2026). It is a fictional
-> exercise; no real Zomato data, policy or system is involved.
+> The dataset is synthetic and is produced by `data/generate_data.py` (seed 2026). This is a
+> fictional exercise; no real Zomato data, policy or system is involved.
+
+---
 
 ## Repository layout
 
-See `CAPSTONE_EVAL_NOTES.md` for the full requirements checklist. The required top-level layout is:
-
 ```
-data/        generated data, train/test splits, generator script
+data/        generator, generated data, train/test splits
 src/         importable modules (cleaning, features)
 scripts/     runnable scripts, one or more per Part
 reports/     Markdown reports for Parts A-E
@@ -24,39 +24,118 @@ experiments/ experiment log
 models/      saved pipelines, threshold and neural checkpoint
 prompts/     triage, RAG and judge prompts
 app/         FastAPI application
-guardrails/  input and output guardrails (top-level package)
+guardrails/  input and output guardrails (top-level package, not inside app/)
 mlops/       release gates, monitoring, drift
-tests/       plain-python API checks
+tests/       plain-Python API checks
 docs/        verification log, model cards, decision records
 logs/        prediction log (gitignored at run time)
 ```
 
 ## Environment
 
-- Python 3.12
-- Virtual environment: `C:\Users\aryou\.venvs\capstone312` (outside the repository so OneDrive does not sync it)
-- Install dependencies with:
+* Python 3.12 (developed on 3.12.10).
+* Local virtual environment kept outside the repository so cloud sync does not touch it.
+* Install dependencies:
 
-```bash
-C:\Users\aryou\.venvs\capstone312\Scripts\python.exe -m pip install -r requirements.txt
+```
+python -m pip install -r requirements.txt
 ```
 
-All scripts are run from the repository root with the repository on `PYTHONPATH`:
+`requirements.txt` pins every direct dependency. PyTorch is installed from the CPU wheel index
+(`--extra-index-url https://download.pytorch.org/whl/cpu`) because no GPU is used.
 
-```bash
+All scripts are run **from the repository root** with the root on `PYTHONPATH`, so that
+`import src`, `import app`, `import guardrails` and `import mlops` resolve:
+
+```
 set PYTHONPATH=.
-C:\Users\aryou\.venvs\capstone312\Scripts\python.exe scripts\partA_clean_and_audit.py
+python scripts/<script>.py
 ```
+
+Every script fixes random seed **42**; the data generator keeps seed **2026**.
 
 ## Free-path choices
 
-- Language model: local `Qwen2.5-0.5B-Instruct` (CPU) — 16 GB RAM available.
-- Embedding model: `all-MiniLM-L6-v2` (384-dimensional, normalised).
-- Vector store: ChromaDB in-process with local persistence.
-- Docker: not installed; a `Dockerfile` is committed and the API is run locally with Uvicorn, as
-  permitted by the brief. This is recorded in `docs/verification_log.md`.
+| Dependency | Choice | Note |
+|---|---|---|
+| Language model (triage, answers, judge) | local `Qwen2.5-0.5B-Instruct` on CPU | 16 GB RAM available, so no stub is needed; runs offline after the first download |
+| Embedding model | `all-MiniLM-L6-v2`, 384-dimensional, normalised | free and local |
+| Vector store | ChromaDB in-process with local persistence | `chroma_store/` is gitignored and rebuilt by a script |
+| Cross-encoder re-ranker | free Hugging Face cross-encoder, run locally | named in the Part D report |
+| Docker | **not installed**; `Dockerfile` and `.dockerignore` are committed and the API is run locally with Uvicorn | permitted fallback, stated in `docs/verification_log.md` |
+
+---
+
+## Data dictionary — `orders.csv`
+
+The raw file is deliberately dirty; `src/cleaning.py::clean_orders` fixes it in four steps.
+
+| Column | Meaning |
+|---|---|
+| `order_id` | order identifier (unique, 12,000 real orders) |
+| `customer_id` | joins `customers.csv` |
+| `restaurant_id` | joins `restaurants.csv` |
+| `order_ts` | order time as **text in two formats**: `YYYY-MM-DD HH:MM` and `DD/MM/YYYY HH:MM` |
+| `city` | inconsistent case, stray spaces, and the spelling "Bangalore" |
+| `items` | number of items |
+| `order_value_inr` | basket value in INR; some rows stored as text such as `INR 1,240` |
+| `distance_km` | restaurant-to-customer distance |
+| `prep_time_min` | kitchen preparation time |
+| `rider_load` | orders already assigned to the rider |
+| `weather` | `clear`, `rain`, `heavy_rain`, or the text `NA` |
+| `payment_mode` | `upi`, `card`, `cod`, `wallet` |
+| `promo_used` | 0/1 |
+| `delivery_time_min` | **target of Part B Stage 1 (ETA regression)** |
+| `cancelled` | **target of Part B Stage 2 (cancellation risk)**, 0/1 |
+| `refund_issued` | 0/1, recorded after the order outcome — leaky by construction |
+
+`data/train.csv` and `data/test.csv` add one derived column:
+
+| Column | Meaning |
+|---|---|
+| `is_value_outlier` | 1 when `order_value_inr` falls outside the IQR fences computed on the training split |
+
+## Other generated files
+
+| File | Contents |
+|---|---|
+| `restaurants.csv` | `restaurant_id`, `cuisine`, `rating`, `avg_prep_min`, `price_tier` (1–3); 240 restaurants |
+| `customers.csv` | `customer_id`, `city`, `monthly_orders`, `avg_order_value_inr`, `promo_share`, `late_night_share`; 1,800 customers drawn from three hidden behavioural segments (used in Part C) |
+| `interactions.csv` | `user_id`, `restaurant_id`, `rating` (1–5) — a separate rating panel of 3,000 users × 80 restaurants; `user_id` is **not** a `customers.csv` id |
+| `tickets.csv` | `ticket_id`, `text`, `category` — 600 support tickets over six categories |
+| `help_center.json` | 18 policy documents (`doc_id`, `text`) |
+| `golden_set.json` | 16 questions with `expected_doc_id` |
+| `anomaly_truth.csv` | `order_id` of the 120 injected abnormal baskets; used only to score detectors in Part C |
+
+---
 
 ## Reproduction commands
 
-To be completed as each Part is implemented; every command and its one-line result will be listed here in
-order.
+Run in this order from the repository root. Each command prints the result noted beside it.
+
+### Data generation
+
+```
+set PYTHONPATH=.
+python data/generate_data.py
+```
+
+Prints `orders.csv rows: 12400 | unique order_id: 12000 | duplicates: 400`,
+`cancel rate (clean): 0.0653 | restaurants 240 | customers 1800`, and
+`interactions: 19694 sparsity: 0.9179 | tickets 600 | docs 18 | golden 16`.
+
+### Part A — data foundation and statistical audit
+
+```
+set PYTHONPATH=.
+python scripts/partA_clean_and_audit.py
+```
+
+Prints the cleaning log (`12,400 → 12,000 → 12,000 → 12,000 → 11,960` rows,
+`1,245 → 1,200 → 1,440 → 1,440 → 1,437` missing cells), the split sizes (9,568 / 2,392),
+the NumPy-vs-pandas maximum absolute difference (`1.066e-13`), the skewness and correlation
+tables and all four hypothesis tests. It writes `data/train.csv`, `data/test.csv`,
+`data/train_imputed.csv` and `data/test_imputed.csv`. Full narrative:
+`reports/partA_data_audit.md`.
+
+Parts B–E reproduction commands are added to this section as each Part is implemented.

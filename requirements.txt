@@ -1,0 +1,24 @@
+# Python 3.12 (tested on 3.12.10)
+# Install CPU-only PyTorch from the PyTorch CPU wheel index to keep the environment small:
+#   pip install -r requirements.txt
+# (the --extra-index-url line below is honoured by pip for the pinned torch build)
+
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+scikit-learn==1.9.1
+imbalanced-learn==0.14.2
+xgboost==3.4.1
+shap==0.54.1
+joblib==1.6.0
+torch==2.15.0+cpu
+transformers==5.24.1
+sentence-transformers==6.3.0
+chromadb==1.5.9
+rank-bm25==0.2.2
+fastapi==0.165.0
+uvicorn==0.55.0
+pydantic==2.14.4
+httpx==0.29.0
