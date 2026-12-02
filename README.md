@@ -138,4 +138,13 @@ tables and all four hypothesis tests. It writes `data/train.csv`, `data/test.csv
 `data/train_imputed.csv` and `data/test_imputed.csv`. Full narrative:
 `reports/partA_data_audit.md`.
 
-Parts B–E reproduction commands are added to this section as each Part is implemented.
+### Part B Stage 1a — ETA features, leakage register, linear and KNN
+
+```
+set PYTHONPATH=.
+python scripts/partB_eta_stage1.py
+```
+
+Prints the baseline (train mean 53.916607 min, test RMSE 14.749624 min, 30% target ≤ 10.324737 min), the leakage register, the full-rank check (`34 = 33 + 1`), the linear CV RMSE (4.784056 ± 0.141785), the odd-k 3–31 table (best k = 15) and the three largest linear coefficients. Full narrative: `reports/partB_eta_model.md`.
+
+Parts B Stage 1b–E reproduction commands are added to this section as each unit is implemented.
