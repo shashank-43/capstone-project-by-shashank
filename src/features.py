@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline, FunctionTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -179,3 +180,18 @@ def make_pipeline(model, freq_counts: dict, drop_first: bool = False) -> Pipelin
             ("model", model),
         ]
     )
+
+
+def eta_validation_split(
+    n_rows: int, val_size: float = ETA_VAL_SIZE, seed: int = SEED
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return the single positional 80/20 ETA split reused by every run.
+
+    One split is defined once and never re-drawn: random forest OOB scoring,
+    XGBoost early stopping, and every ``val_rmse`` in the experiment log all use
+    exactly these rows. The test split is never part of it.
+    """
+    fit_idx, val_idx = train_test_split(
+        np.arange(n_rows), test_size=val_size, random_state=seed, shuffle=True
+    )
+    return np.sort(fit_idx), np.sort(val_idx)

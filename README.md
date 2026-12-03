@@ -147,4 +147,13 @@ python scripts/partB_eta_stage1.py
 
 Prints the baseline (train mean 53.916607 min, test RMSE 14.749624 min, 30% target ≤ 10.324737 min), the leakage register, the full-rank check (`34 = 33 + 1`), the linear CV RMSE (4.784056 ± 0.141785), the odd-k 3–31 table (best k = 15) and the three largest linear coefficients. Full narrative: `reports/partB_eta_model.md`.
 
-Parts B Stage 1b–E reproduction commands are added to this section as each unit is implemented.
+### Part B Stage 1b — regularisation, trees, tuning, residuals and saved model
+
+```
+set PYTHONPATH=.
+python scripts/partB_eta_stage2.py
+```
+
+Prints the Ridge/Lasso/ElasticNet CV grids (chosen alphas 1, 0.01 and 0.001; Lasso zeros 8 of 33 coefficients), the single 80/20 ETA validation split, random-forest OOB R² 0.869590 versus validation R² 0.864629, XGBoost best iteration 137 (138 trees), both RF importance rankings, the 18-configuration exhaustive grid search and the 20-configuration randomised search, the 31-row `experiments/experiment_log.csv` with exactly one FINAL row, the city and distance-band residual tables (distance-missing RMSE 13.7670) and the saved `models/eta_pipeline.joblib` (3,537 bytes, SHA-256 `29eb982a…`). Chosen model: Lasso (alpha 0.01), test RMSE **4.910342 min** — 66.7% below the baseline, target met. The script takes roughly 8 minutes, mostly the random-forest grid search (about six minutes). Full narrative: `reports/partB_eta_model.md`.
+
+Parts B Stage 2–E reproduction commands are added to this section as each unit is implemented.
