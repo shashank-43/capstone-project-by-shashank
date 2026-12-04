@@ -156,4 +156,13 @@ python scripts/partB_eta_stage2.py
 
 Prints the Ridge/Lasso/ElasticNet CV grids (chosen alphas 1, 0.01 and 0.001; Lasso zeros 8 of 33 coefficients), the single 80/20 ETA validation split, random-forest OOB R² 0.869590 versus validation R² 0.864629, XGBoost best iteration 137 (138 trees), both RF importance rankings, the 18-configuration exhaustive grid search and the 20-configuration randomised search, the 31-row `experiments/experiment_log.csv` with exactly one FINAL row, the city and distance-band residual tables (distance-missing RMSE 13.7670) and the saved `models/eta_pipeline.joblib` (3,537 bytes, SHA-256 `29eb982a…`). Chosen model: Lasso (alpha 0.01), test RMSE **4.910342 min** — 66.7% below the baseline, target met. The script takes roughly 8 minutes, mostly the random-forest grid search (about six minutes). Full narrative: `reports/partB_eta_model.md`.
 
-Parts B Stage 2–E reproduction commands are added to this section as each unit is implemented.
+### Part B Stage 2a — cancellation framing, leakage audit, logistic and stratified CV
+
+```
+set PYTHONPATH=.
+python scripts/partB_cancel_stage1.py
+```
+
+Prints the class counts (train 626/9,568, test 157/2,392), the "never cancelled" dummy accuracy (0.934365), the no-skill PR-AUC (0.065635), the leakage demonstration with `refund_issued` + `delivery_time_min` (test ROC-AUC 0.997900, reporting only), both logistic regression variants with hand-verified precision/recall/F1 and five-row probability tables, and the five-approach stratified 5-fold CV table (XGBoost `scale_pos_weight` wins by mean CV PR-AUC 0.263302, near-tie with logistic_default at 0.263176). Per-fold results are saved in `experiments/cancel_cv_folds.csv` (25 rows). Full narrative: `reports/partB_cancel_risk.md`.
+
+Parts B Stage 2b–E reproduction commands are added to this section as each unit is implemented.
