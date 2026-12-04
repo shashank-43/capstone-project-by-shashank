@@ -20,6 +20,7 @@ from sklearn.pipeline import Pipeline, FunctionTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 TARGET = "delivery_time_min"
+CANCEL_TARGET = "cancelled"
 SEED = 42
 ETA_VAL_SIZE = 0.2
 
@@ -59,6 +60,48 @@ LEAKAGE_REGISTER = {
     "is_value_outlier": (True, "excluded", "Audit flag derived from order_value_inr; redundant with the raw value."),
     "prep_time_min": (True, "kept", "Kitchen's quoted prep time is known when the ETA is shown."),
     "rider_load": (True, "kept", "Rider's already-assigned order count is known at dispatch time."),
+}
+
+# Cancellation-specific decisions. The two post-outcome columns look extremely
+# predictive in this dataset, which is exactly why they must be excluded: a
+# cancellation-risk score is needed at order time, before either exists.
+CANCEL_LEAKAGE_REGISTER = {
+    "cancelled": (
+        False,
+        "excluded",
+        "The target itself; a cancellation is decided after the order is placed.",
+    ),
+    "refund_issued": (
+        False,
+        "excluded",
+        "Written only after a cancellation; in this dataset it is a perfect leak.",
+    ),
+    "delivery_time_min": (
+        False,
+        "excluded",
+        "Observed only after delivery, so unavailable when the risk score is needed.",
+    ),
+    "prep_time_min": (
+        True,
+        "kept",
+        "The kitchen's quoted prep time is known when the order is accepted.",
+    ),
+    "rider_load": (
+        True,
+        "kept",
+        "The rider's already-assigned order count is known at dispatch time.",
+    ),
+    "order_id": (True, "excluded", "Identifier, not a predictor; would memorise orders."),
+    "customer_id": (
+        True,
+        "excluded",
+        "Identifier; the rating-panel user_id belongs to a different id space.",
+    ),
+    "is_value_outlier": (
+        True,
+        "excluded",
+        "Audit flag derived from order_value_inr; redundant with the raw value.",
+    ),
 }
 
 ISO_FORMAT = "ISO8601"
