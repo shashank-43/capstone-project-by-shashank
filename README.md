@@ -165,4 +165,13 @@ python scripts/partB_cancel_stage1.py
 
 Prints the class counts (train 626/9,568, test 157/2,392), the "never cancelled" dummy accuracy (0.934365), the no-skill PR-AUC (0.065635), the leakage demonstration with `refund_issued` + `delivery_time_min` (test ROC-AUC 0.997900, reporting only), both logistic regression variants with hand-verified precision/recall/F1 and five-row probability tables, and the five-approach stratified 5-fold CV table (XGBoost `scale_pos_weight` wins by mean CV PR-AUC 0.263302, near-tie with logistic_default at 0.263176). Per-fold results are saved in `experiments/cancel_cv_folds.csv` (25 rows). Full narrative: `reports/partB_cancel_risk.md`.
 
-Parts B Stage 2b–E reproduction commands are added to this section as each unit is implemented.
+### Part B Stage 2b — decision tree, cost threshold, SHAP and saved cancellation model
+
+```
+set PYTHONPATH=.
+python scripts/partB_cancel_stage2.py
+```
+
+Prints the root Gini hand check (`1 - Σp² = 0.122291610`, matching `tree_.impurity[0]` to `1.11e-16`), the unpruned tree (depth 23, 745 leaves, train PR-AUC 1.000000 vs test 0.084248), the pre-pruning grid and its winner (`max_depth=6, min_samples_leaf=25`), the cost-complexity path winner, the pruned rules to depth 4, the 91-point cost sweep on training OOF probabilities (chosen threshold **0.59**, OOF cost 5,596.78 INR per 1,000 versus 5,900.92 at 0.50), the frozen-threshold test figures (TP 89 / FP 339 / FN 68 / TN 1,896, cost 5,537.21 INR per 1,000), the SHAP global top-5 and three orders with `base + ΣSHAP = raw margin` asserted to `1e-4`, and the saved `models/cancel_pipeline.joblib` (246,857 bytes, SHA-256 `5b0840fc…`) and `models/cancel_threshold.json`. Takes roughly 2–3 minutes, mostly the tree CV. Full narrative: `reports/partB_cancel_risk.md`.
+
+Parts B Stage 3–E reproduction commands are added to this section as each unit is implemented.
