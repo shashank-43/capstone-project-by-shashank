@@ -183,4 +183,14 @@ python scripts/partB_cancel_stage3.py
 
 Prints the shared 38-feature matrix from the fitted Stage 2 preprocessing, the stratified split (fit 7,654 / validation 1,914), both parameter counts (`4,801` = 4,609 linear + 192 BatchNorm, asserted equal to `sum(p.numel())`), the 21-epoch table with the two learning-rate drops (1e-3 → 5e-4 at epoch 11, → 2.5e-4 at epoch 18), early stopping at best epoch 13 (validation PR-AUC 0.298638), the checkpoint reload check (25,845-byte `models/cancel_mlp.pt`, logits difference 0.00e+00), the validation-only threshold (0.75) and the single test comparison: MLP PR-AUC 0.270213, recall 0.375796, cost 5,913.46 INR/1,000 versus XGBoost PR-AUC 0.326859, recall 0.566879, cost 5,537.21. Full narrative and the ≤150-word recommendation: `reports/partB_neural_challenger.md`.
 
-Parts C–E reproduction commands are added to this section as each unit is implemented.
+### Part C — customer segmentation, PCA, anomaly detection and item-based recommendation
+
+```
+set PYTHONPATH=.
+python scripts/partC_segmentation.py
+python scripts/partC_anomaly_recsys.py
+```
+
+`partC_segmentation.py` prints the 1,800 × 4 standardised customer matrix, the K = 2…7 table with WCSS and Dunn index computed from its definition (K = 3 wins on both: 74.89% WCSS drop, Dunn 0.3342, versus 0.0108 at K = 4 when the minimum inter-cluster distance collapses to 0.0333), the unscaled segment profiles with names and actions, the PCA variance ratios (0.5341 / 0.4046 / 0.0337 / 0.0276, three components for 95%), the loadings and the 2-D centroids. `partC_anomaly_recsys.py` prints the cleaned 11,960-order anomaly comparison (z-score F1 1.000000, IQR 0.869565, Isolation Forest 0.975000 against the 120 injected baskets), the contamination sensitivity table (0.005 / 0.01 / 0.02), the 91.78% interaction-matrix sparsity, the two RMSE values (global mean 1.175105 versus item-based 1.005450) and the three top-5 lists (user 1 → 71, 58, 56, 46, 6; user 2 → 42, 68, 10, 8, 59; user 3 → 1, 11, 12, 13, 14). Artefacts: `experiments/partC_kmeans_sweep.csv`, `experiments/partC_customer_segments.csv`, `experiments/partC_anomaly_methods.csv`, `experiments/partC_anomaly_sensitivity.csv`, `experiments/partC_top5_recommendations.csv`. Full narrative: `reports/partC_customer_intelligence.md`.
+
+Parts D–E reproduction commands are added to this section as each unit is implemented.
