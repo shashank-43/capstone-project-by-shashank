@@ -174,4 +174,13 @@ python scripts/partB_cancel_stage2.py
 
 Prints the root Gini hand check (`1 - Σp² = 0.122291610`, matching `tree_.impurity[0]` to `1.11e-16`), the unpruned tree (depth 23, 745 leaves, train PR-AUC 1.000000 vs test 0.084248), the pre-pruning grid and its winner (`max_depth=6, min_samples_leaf=25`), the cost-complexity path winner, the pruned rules to depth 4, the 91-point cost sweep on training OOF probabilities (chosen threshold **0.59**, OOF cost 5,596.78 INR per 1,000 versus 5,900.92 at 0.50), the frozen-threshold test figures (TP 89 / FP 339 / FN 68 / TN 1,896, cost 5,537.21 INR per 1,000), the SHAP global top-5 and three orders with `base + ΣSHAP = raw margin` asserted to `1e-4`, and the saved `models/cancel_pipeline.joblib` (246,857 bytes, SHA-256 `5b0840fc…`) and `models/cancel_threshold.json`. Takes roughly 2–3 minutes, mostly the tree CV. Full narrative: `reports/partB_cancel_risk.md`.
 
-Parts B Stage 3–E reproduction commands are added to this section as each unit is implemented.
+### Part B Stage 3 — PyTorch neural-network challenger
+
+```
+set PYTHONPATH=.
+python scripts/partB_cancel_stage3.py
+```
+
+Prints the shared 38-feature matrix from the fitted Stage 2 preprocessing, the stratified split (fit 7,654 / validation 1,914), both parameter counts (`4,801` = 4,609 linear + 192 BatchNorm, asserted equal to `sum(p.numel())`), the 21-epoch table with the two learning-rate drops (1e-3 → 5e-4 at epoch 11, → 2.5e-4 at epoch 18), early stopping at best epoch 13 (validation PR-AUC 0.298638), the checkpoint reload check (25,845-byte `models/cancel_mlp.pt`, logits difference 0.00e+00), the validation-only threshold (0.75) and the single test comparison: MLP PR-AUC 0.270213, recall 0.375796, cost 5,913.46 INR/1,000 versus XGBoost PR-AUC 0.326859, recall 0.566879, cost 5,537.21. Full narrative and the ≤150-word recommendation: `reports/partB_neural_challenger.md`.
+
+Parts C–E reproduction commands are added to this section as each unit is implemented.
