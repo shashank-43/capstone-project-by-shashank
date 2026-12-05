@@ -1,0 +1,65 @@
+{
+  "model": "xgboost_scale_pos_weight",
+  "data_version": "6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411",
+  "costs_inr": {
+    "fn": 120,
+    "fp": 15
+  },
+  "criterion": "minimum (FN*120 + FP*15)/n on training OOF probabilities, scaled to INR per 1000 orders",
+  "threshold_grid": {
+    "start": 0.05,
+    "stop": 0.95,
+    "step": 0.01
+  },
+  "chosen_threshold": 0.59,
+  "tie_break": "lowest threshold when several thresholds share the minimum cost",
+  "oof_at_chosen": {
+    "threshold": 0.59,
+    "tn": 7684,
+    "fp": 1258,
+    "fn": 289,
+    "tp": 337,
+    "precision": 0.21128526645768025,
+    "recall": 0.5383386581469649,
+    "f1": 0.30346690679873933,
+    "cost_per_1000_inr": 5596.780936454849
+  },
+  "test_at_chosen": {
+    "threshold": 0.59,
+    "tn": 1896,
+    "fp": 339,
+    "fn": 68,
+    "tp": 89,
+    "precision": 0.20794392523364486,
+    "recall": 0.5668789808917197,
+    "f1": 0.30427350427350425,
+    "cost_per_1000_inr": 5537.207357859532
+  },
+  "test_at_0_5": {
+    "threshold": 0.5,
+    "tn": 1746,
+    "fp": 489,
+    "fn": 51,
+    "tp": 106,
+    "precision": 0.1781512605042017,
+    "recall": 0.6751592356687898,
+    "f1": 0.28191489361702127,
+    "cost_per_1000_inr": 5625.0
+  },
+  "test_roc_auc": 0.7938414625457757,
+  "test_pr_auc": 0.3268594718463526,
+  "xgboost_params": {
+    "n_estimators": 200,
+    "max_depth": 3,
+    "learning_rate": 0.05,
+    "subsample": 0.9,
+    "colsample_bytree": 0.9,
+    "objective": "binary:logistic",
+    "eval_metric": "aucpr",
+    "tree_method": "hist",
+    "scale_pos_weight": 14.284345047923322,
+    "random_state": 42,
+    "n_jobs": -1
+  },
+  "pipeline_sha256": "5b0840fc8ca2ea7cda95da5e6e90f4b3ce4c77f6b8dcfd57de4a77ad839c4915"
+}
