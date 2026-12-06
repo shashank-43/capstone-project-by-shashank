@@ -61,7 +61,7 @@ Every script fixes random seed **42**; the data generator keeps seed **2026**.
 | Language model (triage, answers, judge) | local `Qwen2.5-0.5B-Instruct` on CPU | 16 GB RAM available, so no stub is needed; runs offline after the first download |
 | Embedding model | `all-MiniLM-L6-v2`, 384-dimensional, normalised | free and local |
 | Vector store | ChromaDB in-process with local persistence | `chroma_store/` is gitignored and rebuilt by a script |
-| Cross-encoder re-ranker | free Hugging Face cross-encoder, run locally | named in the Part D report |
+| Cross-encoder re-ranker | free Hugging Face cross-encoder, run locally | `cross-encoder/ms-marco-MiniLM-L-6-v2`, used in Part D |
 | Docker | **not installed**; `Dockerfile` and `.dockerignore` are committed and the API is run locally with Uvicorn | permitted fallback, stated in `docs/verification_log.md` |
 
 ---
@@ -194,3 +194,16 @@ python scripts/partC_anomaly_recsys.py
 `partC_segmentation.py` prints the 1,800 × 4 standardised customer matrix, the K = 2…7 table with WCSS and Dunn index computed from its definition (K = 3 wins on both: 74.89% WCSS drop, Dunn 0.3342, versus 0.0108 at K = 4 when the minimum inter-cluster distance collapses to 0.0333), the unscaled segment profiles with names and actions, the PCA variance ratios (0.5341 / 0.4046 / 0.0337 / 0.0276, three components for 95%), the loadings and the 2-D centroids. `partC_anomaly_recsys.py` prints the cleaned 11,960-order anomaly comparison (z-score F1 1.000000, IQR 0.869565, Isolation Forest 0.975000 against the 120 injected baskets), the contamination sensitivity table (0.005 / 0.01 / 0.02), the 91.78% interaction-matrix sparsity, the two RMSE values (global mean 1.175105 versus item-based 1.005450) and the three top-5 lists (user 1 → 71, 58, 56, 46, 6; user 2 → 42, 68, 10, 8, 59; user 3 → 1, 11, 12, 13, 14). Artefacts: `experiments/partC_kmeans_sweep.csv`, `experiments/partC_customer_segments.csv`, `experiments/partC_anomaly_methods.csv`, `experiments/partC_anomaly_sensitivity.csv`, `experiments/partC_top5_recommendations.csv`. Full narrative: `reports/partC_customer_intelligence.md`.
 
 Parts D–E reproduction commands are added to this section as each unit is implemented.
+
+### Part D — support assistant: triage, policy index and retrieval
+
+```
+set PYTHONPATH=.
+python scripts/partD_triage.py
+python scripts/partD_build_index.py
+python scripts/partD_retrieval_eval.py
+```
+
+`partD_triage.py` loads the local Qwen 2.5 0.5B Instruct model, asserts that the six few-shot example texts do not occur in the 100-ticket evaluation sample (string comparison, not `ticket_id`), and scores both prompts on `tickets.sample(100, random_state=42)`. It prints zero-shot accuracy 0.910000 with 0 invalid outputs and few-shot accuracy 0.980000 with 2 invalid outputs (both are the invented label `phone-number-changes` on "change my phone number"), the per-class precision/recall/F1 tables, both 6×6 confusion matrices and the wall-clock cost (1.254 versus 1.702 s/ticket). Artefacts: `experiments/partD_triage_predictions.csv`, `experiments/partD_triage_metrics.csv`, `experiments/partD_triage_per_class.csv`.
+
+`partD_build_index.py` prints the corpus lengths (longest policy text 130 characters, longest indexed `"<doc_id>: <text>"` 142), asserts the recursive splitter leaves all 18 documents as single chunks at chunk size 300, asserts 384 dimensions and unit length (max deviation 1.192e-07), and rebuilds the gitignored `chroma_store/` collection in cosine space with `category` metadata; it prints `collection count: 18`, one refund-filtered query and a reopen check. `partD_retrieval_eval.py` prints the 16-question rank table and the summary: dense HR@3 0.812500 / MRR 0.810417, BM25 0.750000 / 0.622396, hybrid 0.875000 / 0.743924, cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`) 0.875000 / 0.861979. Artefacts: `experiments/partD_retrieval_ranks.csv`, `experiments/partD_retrieval_summary.csv`. Full narrative so far: `reports/partD_support_assistant.md` (sections 1–3).
