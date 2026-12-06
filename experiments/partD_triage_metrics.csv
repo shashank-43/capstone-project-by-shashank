@@ -1,0 +1,3 @@
+prompt,n,correct,accuracy,invalid,invalid_rate,macro_precision,macro_recall,macro_f1
+zero_shot,100,91,0.91,0,0.0,0.9321511821511823,0.89702712746191,0.9042096351620161
+few_shot,100,98,0.98,2,0.02,1.0,0.9743589743589743,0.9861111111111112
