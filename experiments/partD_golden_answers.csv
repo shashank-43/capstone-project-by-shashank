@@ -1,0 +1,35 @@
+question,answer,refused,sources,top_similarity,top_doc_id,threshold,raw_output,elapsed_s,expected_doc_id,expected_rank,hit_at_3,expected_doc_id_is_top1
+"I never received the paneer roll I paid for, can I get compensated?","No, you cannot receive compensation for the paneer roll you did not receive based on the provided policies.",0,ZPOL-RP-09|ZPOL-RF-03|ZPOL-GC-04,0.30910325050354004,ZPOL-RP-09,0.3,"No, you cannot receive compensation for the paneer roll you did not receive based on the provided policies.",14.762463999999454,ZPOL-RF-01,8,0,0
+How long until my cancelled order's money comes back?,5 to 7 working days,0,ZPOL-RF-02|ZPOL-PY-01|ZPOL-RF-03,0.6724737286567688,ZPOL-RF-02,0.3,5 to 7 working days,7.649011300003622,ZPOL-RF-02,1,1,1
+"The restaurant already started cooking and I cancelled, what do I get back?",A refund of at most 50% of the food value.,0,ZPOL-RF-02|ZPOL-RF-03|ZPOL-RP-07,0.46827995777130127,ZPOL-RF-03,0.3,A refund of at most 50% of the food value.,10.286504100004095,ZPOL-RF-03,2,1,0
+"My food came 40 minutes later than promised, do I get anything?","No, you don't get any delay credit as per the given rules.",0,ZPOL-DL-01|ZPOL-QL-01|ZPOL-RF-01,0.4530649185180664,ZPOL-QL-01,0.3,"No, you don't get any delay credit as per the given rules.",10.562756300001638,ZPOL-DL-01,1,1,1
+The delivery partner is not picking up calls,"For orders placed after 11 pm, riders can call to confirm the address before pickup for safety reasons.",0,ZPOL-PY-02|ZPOL-SF-02|ZPOL-SF-01,0.3509470224380493,ZPOL-SF-01,0.3,"For orders placed after 11 pm, riders can call to confirm the address before pickup for safety reasons.",12.379312100005336,ZPOL-DL-02,6,0,0
+UPI debited my bank but there is no order in the app,"When UPI debited your bank account but there is no order in the app, it was processed within 3 working days.",0,ZPOL-PY-01|ZPOL-PY-02|ZPOL-RF-01,0.5121792554855347,ZPOL-PY-01,0.3,"When UPI debited your bank account but there is no order in the app, it was processed within 3 working days.",13.799331799993524,ZPOL-PY-01,1,1,1
+"Can I pay cash for a 4,500 rupee party order?","Yes, you can pay cash for a 4,500 rupee party order as per the given policies.",0,ZPOL-PY-02|ZPOL-PY-01|ZPOL-RF-02,0.47407066822052,ZPOL-PY-02,0.3,"Yes, you can pay cash for a 4,500 rupee party order as per the given policies.",13.214305200002855,ZPOL-PY-02,1,1,1
+I want all my personal data erased,"The customer wants to delete their personal data, which aligns with the policy as it states ""I want all my personal data erased."" The policy does not specify what actions need to be taken to achieve this goal, so the answer provided is accurate based on the given context.",0,ZPOL-AC-01|ZPOL-RF-01|ZPOL-PY-01,0.30837029218673706,ZPOL-AC-01,0.3,"The customer wants to delete their personal data, which aligns with the policy as it states ""I want all my personal data erased."" The policy does not specify what actions need to be taken to achieve this goal, so the answer provided is accurate based on the given context.",23.314003000006778,ZPOL-AC-01,1,1,1
+How can I change the mobile number linked to my profile?,"To change your mobile number linked to your profile, follow these steps:
+
+1. Log in to your account on the platform where you made the registration.
+2. Navigate to the section related to managing your contact information.
+3. Locate the option for changing your registered phone number.
+4. Enter the new mobile number provided by the service provider.
+5. Confirm the changes by clicking ""Save"" or another appropriate button.
+6. Verify that the new number has been successfully updated by checking your account details.
+
+Note: Ensure that the new number matches the one you have registered with the service provider.",0,ZPOL-AC-02|ZPOL-PR-01|ZPOL-DL-02,0.5815662145614624,ZPOL-AC-02,0.3,"To change your mobile number linked to your profile, follow these steps:
+
+1. Log in to your account on the platform where you made the registration.
+2. Navigate to the section related to managing your contact information.
+3. Locate the option for changing your registered phone number.
+4. Enter the new mobile number provided by the service provider.
+5. Confirm the changes by clicking ""Save"" or another appropriate button.
+6. Verify that the new number has been successfully updated by checking your account details.
+
+Note: Ensure that the new number matches the one you have registered with the service provider.",42.2889029999933,ZPOL-AC-02,1,1,1
+"The dal was spoiled, until when can I complain?","Until the dal is spoiled, you cannot complain.",0,ZPOL-QL-01|ZPOL-RF-02|ZPOL-RP-07,0.3336019515991211,ZPOL-QL-01,0.3,"Until the dal is spoiled, you cannot complain.",8.869774699996924,ZPOL-QL-01,1,1,1
+"I am allergic to peanuts, can the kitchen be told?","Yes, the kitchen can be informed about your allergy to peanuts.",0,ZPOL-QL-02|ZPOL-QL-01|ZPOL-RF-03,0.47440052032470703,ZPOL-QL-02,0.3,"Yes, the kitchen can be informed about your allergy to peanuts.",9.717969799996354,ZPOL-QL-02,1,1,1
+"I have two coupon codes, can both be applied to one order?","Yes, both coupon codes can be applied to one order.",0,ZPOL-PR-01|ZPOL-PY-02|ZPOL-RF-03,0.6410340070724487,ZPOL-PR-01,0.3,"Yes, both coupon codes can be applied to one order.",9.343553099999554,ZPOL-PR-01,1,1,1
+What does ZPOL-GC-04 say?,ZPOL-GC-04 states that gift cards are valid for 12 months from the date of purchase and cannot be exchanged for cash.,0,ZPOL-GC-04|ZPOL-RF-03|ZPOL-AC-01,0.43710947036743164,ZPOL-DL-01,0.3,ZPOL-GC-04 states that gift cards are valid for 12 months from the date of purchase and cannot be exchanged for cash.,14.917866800009506,ZPOL-GC-04,1,1,1
+Which form is used for ZF-330 disputes?,ZF-330,0,ZPOL-RP-07|ZPOL-RF-03|ZPOL-PR-01,0.4978111982345581,ZPOL-RP-07,0.3,ZF-330,7.556113899991033,ZPOL-RP-07,1,1,1
+On which weekday do partners receive payouts?,Tuesday,0,ZPOL-RP-09|ZPOL-RP-07|ZPOL-SF-02,0.6652140617370605,ZPOL-RP-09,0.3,Tuesday,5.784309599999688,ZPOL-RP-09,1,1,1
+Do Gold members pay delivery fee on a 250 rupee order from a restaurant 3 km away?,Gold members pay delivery fee on orders above INR 199.,0,ZPOL-PR-02|ZPOL-PY-02|ZPOL-RP-09,0.6832365989685059,ZPOL-PR-02,0.3,Gold members pay delivery fee on orders above INR 199.,10.450718699998106,ZPOL-PR-02,1,1,1

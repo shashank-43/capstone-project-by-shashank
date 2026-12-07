@@ -1,0 +1,16 @@
+{
+  "threshold": 0.3,
+  "selection_rule": "max((golden_answered + oos_refused)/24); ties -> lower threshold",
+  "n_golden_answered": 16,
+  "n_oos_refused": 5,
+  "combined_rate": 0.875,
+  "thresholds_swept": [
+    0.25,
+    0.3,
+    0.35,
+    0.4,
+    0.45,
+    0.5
+  ],
+  "similarity_measure": "dense cosine = 1 - Chroma cosine distance"
+}

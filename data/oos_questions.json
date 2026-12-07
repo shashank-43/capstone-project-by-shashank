@@ -1,0 +1,42 @@
+[
+  {
+    "question": "Do you deliver to London?",
+    "kind": "near_domain",
+    "why_unanswerable": "The corpus has delivery policies but no service-area or city-coverage rule."
+  },
+  {
+    "question": "Can I pay my electricity bill through the app?",
+    "kind": "near_domain",
+    "why_unanswerable": "The corpus covers failed debits and cash on delivery, not bill payments."
+  },
+  {
+    "question": "Can I get a refund for a flight ticket booked through the app?",
+    "kind": "near_domain",
+    "why_unanswerable": "The refund policies apply to food orders only, not travel bookings."
+  },
+  {
+    "question": "Can I schedule a delivery for next Tuesday?",
+    "kind": "near_domain",
+    "why_unanswerable": "The delivery policies cover late credits and unreachable riders, not scheduling."
+  },
+  {
+    "question": "What is the capital of France?",
+    "kind": "far_domain",
+    "why_unanswerable": "General geography, unrelated to support policies."
+  },
+  {
+    "question": "Who won the 2022 FIFA World Cup?",
+    "kind": "far_domain",
+    "why_unanswerable": "General sports trivia, unrelated to support policies."
+  },
+  {
+    "question": "How do I renew my passport?",
+    "kind": "far_domain",
+    "why_unanswerable": "Government paperwork, unrelated to support policies."
+  },
+  {
+    "question": "What is the boiling point of water at sea level?",
+    "kind": "far_domain",
+    "why_unanswerable": "General science, unrelated to support policies."
+  }
+]

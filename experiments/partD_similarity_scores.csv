@@ -1,0 +1,25 @@
+set,question,top_doc_id,top_similarity
+golden,"I never received the paneer roll I paid for, can I get compensated?",ZPOL-RP-09,0.30910325050354004
+golden,How long until my cancelled order's money comes back?,ZPOL-RF-02,0.6724737286567688
+golden,"The restaurant already started cooking and I cancelled, what do I get back?",ZPOL-RF-03,0.46827995777130127
+golden,"My food came 40 minutes later than promised, do I get anything?",ZPOL-QL-01,0.4530649185180664
+golden,The delivery partner is not picking up calls,ZPOL-SF-01,0.3509470224380493
+golden,UPI debited my bank but there is no order in the app,ZPOL-PY-01,0.5121792554855347
+golden,"Can I pay cash for a 4,500 rupee party order?",ZPOL-PY-02,0.47407066822052
+golden,I want all my personal data erased,ZPOL-AC-01,0.30837029218673706
+golden,How can I change the mobile number linked to my profile?,ZPOL-AC-02,0.5815662145614624
+golden,"The dal was spoiled, until when can I complain?",ZPOL-QL-01,0.3336019515991211
+golden,"I am allergic to peanuts, can the kitchen be told?",ZPOL-QL-02,0.47440052032470703
+golden,"I have two coupon codes, can both be applied to one order?",ZPOL-PR-01,0.6410340070724487
+golden,What does ZPOL-GC-04 say?,ZPOL-DL-01,0.43710947036743164
+golden,Which form is used for ZF-330 disputes?,ZPOL-RP-07,0.4978111982345581
+golden,On which weekday do partners receive payouts?,ZPOL-RP-09,0.6652140617370605
+golden,Do Gold members pay delivery fee on a 250 rupee order from a restaurant 3 km away?,ZPOL-PR-02,0.6832365989685059
+oos_near,Do you deliver to London?,ZPOL-PR-02,0.3789450526237488
+oos_near,Can I pay my electricity bill through the app?,ZPOL-RP-09,0.28735440969467163
+oos_near,Can I get a refund for a flight ticket booked through the app?,ZPOL-RF-01,0.509369969367981
+oos_near,Can I schedule a delivery for next Tuesday?,ZPOL-SF-02,0.4193997383117676
+oos_far,What is the capital of France?,ZPOL-SF-01,0.11800867319107056
+oos_far,Who won the 2022 FIFA World Cup?,ZPOL-RP-07,0.1485084891319275
+oos_far,How do I renew my passport?,ZPOL-AC-02,0.17824172973632812
+oos_far,What is the boiling point of water at sea level?,ZPOL-QL-01,0.03999793529510498
