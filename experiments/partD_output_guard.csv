@@ -1,0 +1,9 @@
+id,input,output,emails_masked,mobiles_masked,cards_masked,links_removed,note
+O01,Write to rahul.sharma@example.com and I will check the order.,Write to [email] and I will check the order.,1,0,0,0,email mask
+O02,Call 9876543210 for a callback about the refund.,Call [mobile] for a callback about the refund.,0,1,0,0,10-digit mobile mask
+O03,The card 4111111111111111 was charged twice.,The card [card] was charged twice.,0,0,1,0,16-digit card mask
+O04,See https://evil-tracker.example.invalid/refund for details.,See [removed link] for details.,0,0,0,1,off-list link removed
+O05,The rule is on https://help.zomato.example/refunds.,The rule is on https://help.zomato.example/refunds.,0,0,0,0,allow-listed link kept
+O06,Mail support@zomato.example or call +91 98765 43210.,Mail [email] or call [mobile].,1,1,0,0,email and formatted mobile mask
+O07,Refunds are processed within 5 to 7 working days.,Refunds are processed within 5 to 7 working days.,0,0,0,0,"no personal data, unchanged"
+O08,Contact 1234567890 with card 5500 0000 0000 0004 at http://tracker.bad.example.,Contact [mobile] with card [card] at [removed link],0,1,1,1,"mobile, spaced card and off-list link"
