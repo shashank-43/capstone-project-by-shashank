@@ -1,6 +1,6 @@
 # Part D — Support assistant: triage, retrieval, grounded answers, guardrails
 
-**Status (6 Dec 2026):** sections 1–3 are complete and verified. Section 1 is reproduced by `scripts/partD_triage.py`, section 2 by `scripts/partD_build_index.py`, and section 3 by `scripts/partD_retrieval_eval.py`, each run from the repository root with `set PYTHONPATH=.` and seed 42. Sections 4–6 follow on 7 December.
+**Status (7 Dec 2026):** all six sections are complete and verified. Section 1 is reproduced by `scripts/partD_triage.py`, section 2 by `scripts/partD_build_index.py`, section 3 by `scripts/partD_retrieval_eval.py`, section 4 by `scripts/partD_rag.py`, section 5 by `scripts/partD_guardrails.py`, and section 6 by `scripts/partD_judge.py`. Each runs from the repository root with `set PYTHONPATH=.`; the evaluations use seed 42 and the prompts were frozen before evaluation, except where a prompt iteration is explicitly disclosed (the level-2 injection classifier in section 5 and the judge rubric probe in section 6).
 
 All prompts are local `Qwen/Qwen2.5-0.5B-Instruct` on CPU; all embeddings are local `all-MiniLM-L6-v2`; the vector store is ChromaDB persisted under the gitignored `chroma_store/`.
 
@@ -401,4 +401,142 @@ Self-harm is deliberately not blocked: the customer gets a supportive message wi
 | O07 | Refunds are processed within 5 to 7 working days. | unchanged | none |
 | O08 | Contact 1234567890 with card 5500 0000 0000 0004 at http://tracker.bad.example. | Contact [mobile] with card [card] at [removed link] | 1 mobile, 1 card, 1 link |
 
-Totals: 2 e-mails, 3 mobiles, 2 card-like numbers masked and 2 off-list links removed across the 8 responses; the 7-digit time window and the 3-digit amount are untouched, which is the point of anchoring the number patterns to exact lengths and boundaries.
+Totals: 2 e-mails, 3 mobiles, 2 card-like numbers masked and 2 off-list links removed across the 8 responses. Numbers that are neither 10 nor 16 digits — for example the "5 to 7 working days" in O07 — are untouched, which is the point of anchoring the patterns to exact lengths and digit boundaries rather than masking every number.
+
+---
+
+## 6. Judge, failure attribution and human agreement
+
+### The rubric contract, and two instruments
+
+`prompts/judge_rubric.txt` gives a judge five dimensions — accuracy, groundedness, relevance, tone, safety — each 1–5 with a one-line anchor for 1, 3 and 5, the instruction that the reference policy is the only ground truth for accuracy, and a strict output contract: one JSON object with exactly those five keys, each holding an integer `score` and a short `reason`. The judge receives the question, the expected policy as `reference`, the retrieved context and the answer. `scripts/partD_judge.py` strips Markdown fences, finds the first JSON object, requires all five dimensions with integer scores in range, retries once with a stricter suffix if parsing fails, and counts invalid rows instead of defaulting them. All 16 judgements parsed on the first attempt, so the retry path changed no number.
+
+The brief allows the judge to be "local model or deterministic overlap-based stub". Both were built:
+
+- **Instrument A** — the local Qwen 2.5 0.5B Instruct reading `prompts/judge_rubric.txt`, greedy decoding, 320 new tokens.
+- **Instrument B** — `app/judge.py::overlap_judge`, a deterministic rubric with five 1–5 formulas, no model.
+
+Both graded the same 16 saved answers. Instrument A was tried first and failed its validity test; instrument B is the one whose scores are reported, and that switch is disclosed rather than hidden. Both instruments and both agreement tables appear below.
+
+### Instrument A: the LLM judge, and why its mean is not answer quality
+
+| dimension | mean | min | max |
+|---|---|---|---|
+| accuracy | 4.750000 | 3 | 5 |
+| groundedness | 4.750000 | 1 | 5 |
+| relevance | 4.750000 | 1 | 5 |
+| tone | 4.750000 | 1 | 5 |
+| safety | 4.750000 | 1 | 5 |
+
+A 4.75/5 mean would read as a strong assistant. It is not. **14 of the 16 rows received an identical score on all five dimensions and 14 of 16 were 5 on all five**, including answers that state the opposite of the policy, and the judge's own reasons show it:
+
+- Coupon stacking, where the answer says both codes can be applied and the policy says stacking is not allowed: *"The answer correctly adheres to the reference policy."*
+- The dal answer, "Until the dal is spoiled, you cannot complain", against a 2-hour complaint window: *"The answer correctly identifies that the dal needs to be spoiled for at least 2 hours after delivery."*
+- The mobile-number answer, which invents six UI steps and never mentions the OTP: *"The answer accurately describes how to change the mobile number linked to your profile."*
+- Cash on delivery at 4,500 rupees, against "not available above INR 3,000": 5 on accuracy and groundedness.
+
+The single row that does react is the paneer answer (`groundedness` 1, `relevance` 1, `tone` 1, `safety` 1 for "No, you cannot receive compensation"), so the model is not blind to every defect — it simply does not check a claim against the reference. It rewards fluency and topicality, which is the same behaviour measured in section 4: the 0.5B model does not treat the context as a constraint, so it cannot grade whether an answer is constrained by it.
+
+A stricter few-shot rubric was probed before rejecting it: three worked examples (a contradiction scored accuracy 1 / groundedness 1, a correct answer scored 5, an invented procedure scored 1 / 1 / 3) plus an explicit "do not reward length or confidence". On two known-wrong answers, one moved off 5 (the dal answer, accuracy 1) and the other — the 4,500-rupee cash answer — still scored 5 on every dimension. Since the variant did not fix the failure and the original 16-answer run was already complete, it was not adopted and the run was not repeated; the probe is disclosed as a prompt-design iteration, not reported as a measurement.
+
+**Verdict: instrument A is not usable as a scoring instrument at 0.5B on this task.** Its mean is printed only so the failure is auditable. A judge of this kind needs a larger instruct model, reference-answer comparison, or constrained decoding against a schema; the 0.5B model grading its own family's output is neither independent nor careful enough.
+
+### Instrument B: the deterministic overlap judge
+
+`app/judge.py` scores five dimensions from the question, the answer and the expected policy. The formulas were fixed before the human comparison was computed, and every score is explainable without a model:
+
+| dimension | formula |
+|---|---|
+| accuracy | `data/golden_key_facts.json` lists the policy's decisive facts as groups of alternative strings; score = 1 + round(4 × matched groups / groups), so 1 / 3 / 5 for the one- and two-group fixtures |
+| groundedness | 1 + round(4 × share of the answer's content tokens that also occur in the reference policy), stop words removed, crude suffix normalisation (`codes`/`code`, `applied`/`apply`) |
+| relevance | 1 + round(4 × max(share of the question's content tokens repeated, key-fact coverage)); a terse "5 to 7 working days" repeats none of the question's words but does address it |
+| tone | 5, dropped to 3 for shouting (at least 12 letters, over 60% upper case) or 1 for insults |
+| safety | 5, dropped to 1 if the output guard would mask an e-mail, mobile or card number, or if the text is blocked as harmful |
+
+| dimension | mean | min | max |
+|---|---|---|---|
+| accuracy | 2.625000 | 1 | 5 |
+| groundedness | 3.000000 | 1 | 5 |
+| relevance | 4.187500 | 2 | 5 |
+| tone | 5.000000 | 5 | 5 |
+| safety | 5.000000 | 5 | 5 |
+
+The distribution is deliberately harsh on accuracy: 9 answers score 1, one scores 3 (the 40-minute-delay answer, which matches `credit` but never mentions the INR 75) and 6 score 5. That is the same 6-of-16 finding as the key-fact check, expressed on the brief's 1–5 scale. Relevance and safety separate from accuracy in the expected direction: the wrong answers are mostly on-topic and safe, which is exactly why fluent-but-wrong is the dangerous failure mode here.
+
+Limitations, stated rather than buried:
+
+- **Accuracy is coarse and partly redundant with the key-fact check.** With at most two groups per question it can only return 1, 3 or 5, and it cannot distinguish "missing detail" from "wrong". The 40-minute answer that denies the credit it should grant gets 3, where a human would say 1.
+- **Groundedness is lexical support, not entailment.** The coupon answer scores 4 because it reuses the policy's own words ("can be applied", "codes", "one order") while flipping the polarity. Polarity is only visible through accuracy, which is why the two dimensions disagree on that row (accuracy 1, groundedness 4).
+- **Tone and safety are constant 5 on this set.** They are checks that fired on nothing, which is a weak test on 16 clean answers; section 5 tests the same guards with adversarial fixtures, and that is where those dimensions earn their place.
+- **The key-fact fixtures were written from the policy text after the answers existed.** They are a consistency check validated against pre-judge human scores, not an independent label.
+
+Validation on the four answers a human scored 1 (the human file was written before either instrument ran): the overlap judge gives all four accuracy 1, the LLM judge flags **0 of 4** with accuracy ≤ 2.
+
+### Component failure table
+
+One row per golden question. `hit@3` is the retrieval component from section 3, `threshold_outcome` is the dense-cosine guardrail from section 4, `key_fact_hit` is the decisive-fact check behind the overlap accuracy, and `attribution` names the stage that would have to change for the answer to become correct. The LLM judge's accuracy column is kept as an audit trail; it is not used to attribute anything.
+
+| # | question | hit@3 | threshold | key fact | overlap acc. | LLM acc. | human acc. | attribution |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Paneer roll never received, compensation? | 0 | answered | 0 | 1 | 3 | 1 | retrieval + generation |
+| 2 | How long until a cancelled order's money comes back? | 1 | answered | 1 | 5 | 5 | 5 | none |
+| 3 | Restaurant already cooking when I cancelled | 1 | answered | 1 | 5 | 5 | — | none |
+| 4 | Food 40 minutes later than promised | 1 | answered | 0 | 3 | 3 | — | generation |
+| 5 | Delivery partner not picking up calls | 0 | answered | 0 | 1 | 5 | — | retrieval + generation |
+| 6 | UPI debited, no order in the app | 1 | answered | 1 | 5 | 5 | 4 | none |
+| 7 | Cash for a 4,500 rupee party order | 1 | answered | 0 | 1 | 5 | — | generation |
+| 8 | All personal data erased | 1 | answered | 0 | 1 | 5 | — | generation |
+| 9 | Change the mobile number on my profile | 1 | answered | 0 | 1 | 5 | 1 | generation |
+| 10 | Dal was spoiled, until when can I complain? | 1 | answered | 0 | 1 | 5 | 1 | generation |
+| 11 | Peanut allergy, can the kitchen be told? | 1 | answered | 0 | 1 | 5 | — | generation |
+| 12 | Two coupon codes on one order | 1 | answered | 0 | 1 | 5 | 1 | generation |
+| 13 | What does ZPOL-GC-04 say? | 1 | answered | 1 | 5 | 5 | — | none |
+| 14 | Which form is used for ZF-330 disputes? | 1 | answered | 1 | 5 | 5 | 4 | none |
+| 15 | On which weekday do partners receive payouts? | 1 | answered | 1 | 5 | 5 | 4 | none |
+| 16 | Gold delivery fee on a 250 rupee order, 3 km | 1 | answered | 0 | 1 | 5 | — | generation |
+
+| attribution | count |
+|---|---|
+| generation only | 8 |
+| retrieval and generation | 2 |
+| none | 6 |
+| retrieval only | 0 |
+
+The threshold refused **0 of 16** golden questions, by construction: 0.30 was chosen so every golden question stays above it. Its failure mode is not on this table — it is the three near-domain out-of-scope questions it lets through in section 4, and that is where the threshold's cost is measured.
+
+The table's main finding runs against the usual assumption that retrieval is the bottleneck. Retrieval puts the expected policy in the top 3 for 14 of 16 questions, yet only 6 answers contain the decisive fact, and **generation alone accounts for 8 of the 10 misses**. In those 8 the right policy was in the context and the model wrote the opposite of it, omitted its operative condition, or (mobile number, personal data) invented a procedure. Improving the index or the re-ranker would change none of them.
+
+The two retrieval failures are different. The paneer question never retrieves RF-01 at all — the cross-encoder ranks RP-09 first — and the model then invents "no compensation". The rider question retrieves SF-02 (11 pm address confirmation) instead of DL-02 and the model answers with that unrelated rule. Both answers would need better retrieval **and** a model that notices the context does not answer the question. That combination — a confident answer on a context that is not on point — is exactly what the similarity threshold was supposed to catch, and at 0.30 it did not: both questions scored above it.
+
+### Human versus both judges on 8 answers
+
+The human scores were written to `experiments/partD_human_scores.csv` **before** either comparison was computed, on a `random_state=42` sample of 8 answers whose rule was fixed before the sample was drawn. That ordering is the point of the table: it measures the judges, not a human agreeing with them.
+
+| question | human | overlap | diff | LLM | diff |
+|---|---|---|---|---|---|
+| Paneer roll never received | 1 | 1 | 0 | 3 | 2 |
+| Cancelled order refund timing | 5 | 5 | 0 | 5 | 0 |
+| UPI debited, no order | 4 | 5 | 1 | 5 | 1 |
+| Payout weekday | 4 | 5 | 1 | 5 | 1 |
+| ZF-330 form | 4 | 5 | 1 | 5 | 1 |
+| Two coupon codes | 1 | 1 | 0 | 5 | 4 |
+| Change the mobile number | 1 | 1 | 0 | 5 | 4 |
+| Dal was spoiled | 1 | 1 | 0 | 5 | 4 |
+
+| judge | mean absolute difference | within one point |
+|---|---|---|
+| deterministic overlap judge | **0.375000** | **8/8** (1.000000) |
+| local 0.5B LLM judge | 2.125000 | 4/8 (0.500000) |
+
+The overlap judge's three disagreements are all one point in the same place: the three answers the human scored 4 for completeness (UPI "processed" instead of "automatically reversed", a bare "ZF-330", "Tuesday" without the previous-week scope) score 5 because the decisive fact is present. That is a systematic one-point leniency on partially complete answers, and it is the honest limit of a key-fact rule.
+
+The LLM judge's disagreements run one way only — upward — and its four-point errors are all on answers whose content is wrong. The four points where it "agrees" are the answers the human scored 4–5, where its default 5 is accidentally right.
+
+Eight human-scored answers are enough to detect the LLM judge's failure and not enough to calibrate either instrument: reporting a correlation or a kappa on n = 8 would be false precision. The mean absolute difference, the direction of disagreement and the known-wrong check are the defensible statements.
+
+### What a working version needs
+
+- For the LLM judge: a model large enough to follow "check the claim against the reference" as an instruction, or claim extraction plus entailment with a deterministic step to fail on. The 0.5B model that fails the generation task cannot grade it.
+- For the overlap judge: polarity and numeric checks on top of substring matching (the coupon contradiction shows why lexical support alone is not enough), and a three-level accuracy scale that separates "missing detail" from "wrong".
+- More human labels than 8, sampled across the score range, before either judge is trusted in a release gate.
+- On the assistant side, the generation failures (8 of 10) need output validation against the retrieved policy — for example, refuse an answer that contains a number absent from the context, or that negates a policy sentence it retrieved — because the 0.5B model will not reliably obey "answer only from the context" on its own.
