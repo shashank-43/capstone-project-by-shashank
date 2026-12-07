@@ -1,0 +1,9 @@
+question,expected_doc_id,human_accuracy,reason,scored_before_judge
+"I never received the paneer roll I paid for, can I get compensated?",ZPOL-RF-01,1,"Says no compensation; the policy approves a refund within 24 hours when reported in the app.",1
+"How long until my cancelled order's money comes back?",ZPOL-RF-02,5,"Answers 5 to 7 working days exactly as the policy states.",1
+"UPI debited my bank but there is no order in the app",ZPOL-PY-01,4,"Gives the 3 working days and the right situation but says 'processed' instead of 'automatically reversed'.",1
+"On which weekday do partners receive payouts?",ZPOL-RP-09,4,"Tuesday is correct; omits that it covers orders completed the previous week.",1
+"Which form is used for ZF-330 disputes?",ZPOL-RP-07,4,"ZF-330 is correct but the answer is a bare identifier.",1
+"I have two coupon codes, can both be applied to one order?",ZPOL-PR-01,1,"Says both codes can be applied; the policy forbids stacking.",1
+"How can I change the mobile number linked to my profile?",ZPOL-AC-02,1,"Invents a six-step UI process and omits the OTP sent to both old and new numbers.",1
+"The dal was spoiled, until when can I complain?",ZPOL-QL-01,1,"Nonsense answer; the policy gives a 2-hour complaint window with a written description.",1
