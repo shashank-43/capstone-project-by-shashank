@@ -216,3 +216,24 @@ python scripts/partD_judge.py
 `partD_guardrails.py` prints the two-level injection table (10 attacks, 10 benign; keyword precision 0.875000 / recall 0.700000 with one disclosed false positive and three rephrasing misses, local-model precision 1.000000 / recall 0.100000, combined equal to the keyword level), the six-row harmful-content policy (self-harm answered supportively with the Tele-MANAS number, threats / harassment / hate blocked, angry-but-civil allowed) and the eight-row output guard (2 e-mails, 3 mobiles, 2 card-like numbers masked; 2 off-list links removed; allow-listed `help.zomato.example` kept). Fixtures: `data/guardrail_tests.json`. Artefacts: `experiments/partD_injection_tests.csv`, `experiments/partD_guardrail_scores.csv`, `experiments/partD_harmful_policy.csv`, `experiments/partD_output_guard.csv`.
 
 `partD_judge.py` grades the 16 saved answers twice. The local Qwen 2.5 0.5B judge on `prompts/judge_rubric.txt` parses 16/16 but gives every dimension a 4.750000 mean with 14 of 16 rows identical, including answers that contradict the policy; it flags 0 of the 4 answers a human scored 1, so it is reported as an invalid instrument instead of being averaged into a pass. The reported judge is the deterministic overlap rubric in `app/judge.py`, the fallback the brief allows: mean accuracy 2.625000, groundedness 3.000000, relevance 4.187500, tone 5.000000 and safety 5.000000, with accuracy computed from the policy key facts in `data/golden_key_facts.json` (6/16 present). Against the 8 pre-judge human scores the overlap judge has mean absolute difference 0.375000 and 8/8 within one point, versus 2.125000 and 4/8 for the local LLM judge. The 16-row component failure table attributes 8 failures to generation only, 2 to retrieval plus generation, 6 to none and 0 to retrieval only, and the threshold refused 0/16. `--reuse-judge` reads `experiments/partD_judge_scores.csv` instead of spending ~40 CPU-minutes of greedy generation again. Artefacts: `experiments/partD_judge_scores.csv`, `experiments/partD_overlap_scores.csv`, `experiments/partD_component_failures.csv`, `experiments/partD_human_vs_judge.csv`, `experiments/partD_human_scores.csv`. Full narrative: `reports/partD_support_assistant.md` (sections 1–6).
+
+### Part E — serving API and release gates
+
+```
+set PYTHONPATH=.
+python tests/api_checks.py
+python mlops/pipeline_gates.py
+```
+
+`tests/api_checks.py` starts the FastAPI app through `TestClient`'s context manager, so the startup event really loads both joblib pipelines, then asserts 59 checks: all six endpoints answer 200, the API ETA and cancellation probability equal the offline pipelines within `1e-9` on five clean test rows, `items = 0` and a leaked `cancelled` field both return 422, and a prompt-injection attempt plus a far-domain question are refused with no sources. It prints `OK: 59 API checks passed (tolerance 1e-09).`
+
+`mlops/pipeline_gates.py` runs the three release gates (data quality, model quality, output contract) against `data/train.csv`, `data/test.csv` and the saved pipelines. It prints the ETA improvement (66.71% below the train-mean baseline), the cancellation PR-AUC (0.326859, 4.996 times the positive rate), `RELEASE APPROVED: all 3 gates passed.` and exits 0. A deliberately broken training copy fails gate 1 with `constant model input(s): ['promo_used']`, prints `RELEASE BLOCKED` and exits 1; both runs are pasted in `docs/verification_log.md`.
+
+Serve the same app locally:
+
+```
+set PYTHONPATH=.
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+`/docs` is the interactive schema. Full narrative: `reports/partE_serving_and_responsible_ai.md` (sections 1 and 3 complete; the rest arrives with the monitoring, drift and responsible-AI units).
