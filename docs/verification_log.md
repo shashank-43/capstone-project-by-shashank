@@ -184,3 +184,58 @@ raw request body, no PII, no keys. First 20 lines from this run:
 {"timestamp": "2026-12-09T16:00:30.643628+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 1, "confidence": 0.695499, "latency_ms": 7.809}
 {"timestamp": "2026-12-09T16:00:30.654185+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.151351, "latency_ms": 7.835}
 ```
+
+
+## 4. Drift check — `mlops/drift.py` (Part E, unit 5)
+
+```
+set PYTHONPATH=.
+python mlops/drift.py
+```
+
+Output:
+
+```
+=== drift check setup ===
+reference: C:\Users\aryou\OneDrive\Desktop\CAP STONE PROJECT\data\train.csv (9568 rows)
+actual_a:  C:\Users\aryou\OneDrive\Desktop\CAP STONE PROJECT\data\test.csv (2392 rows)
+actual_b:  shifted test (2392 rows) [distance_km+4, heavy_rain=598 = 25.0000%]
+psi_bins=10 (reference quantiles, duplicate edges dropped), empty-bin epsilon=0.0001
+not_model_feature flags: ['prep_time_min', 'rider_load']
+
+=== results ===
+      comparison         feature feature_type  not_model_feature  ks_statistic  ks_pvalue      psi  psi_bins    psi_flag
+   test_vs_train           items      numeric              False      0.008048   0.999620 0.000744         6        none
+   test_vs_train order_value_inr      numeric              False      0.013273   0.886114 0.001676        10        none
+   test_vs_train     distance_km      numeric              False      0.014177   0.847073 0.003085        10        none
+   test_vs_train   prep_time_min      numeric               True      0.014361   0.832381 0.002971        10        none
+   test_vs_train      rider_load      numeric               True      0.004769   1.000000 0.000899         5        none
+   test_vs_train      promo_used      numeric              False      0.008048   0.999620 0.000000         1        none
+   test_vs_train         weather  categorical              False           NaN        NaN 0.000682         4        none
+shifted_vs_train           items      numeric              False      0.008048   0.999620 0.000744         6        none
+shifted_vs_train order_value_inr      numeric              False      0.013273   0.886114 0.001676        10        none
+shifted_vs_train     distance_km      numeric              False      0.617845   0.000000 4.889613        10 significant
+shifted_vs_train   prep_time_min      numeric               True      0.014361   0.832381 0.002971        10        none
+shifted_vs_train      rider_load      numeric               True      0.004769   1.000000 0.000899         5        none
+shifted_vs_train      promo_used      numeric              False      0.008048   0.999620 0.000000         1        none
+shifted_vs_train         weather  categorical              False           NaN        NaN 0.232559         4 significant
+
+=== flagged (psi >= 0.1) ===
+      comparison     feature      psi  psi_bins    psi_flag  not_model_feature
+shifted_vs_train distance_km 4.889613        10 significant              False
+shifted_vs_train     weather 0.232559         4 significant              False
+
+=== promo_used sanity ===
+test_vs_train: bins=1 psi=0.000000 flag=none
+shifted_vs_train: bins=1 psi=0.000000 flag=none
+
+wrote C:\Users\aryou\OneDrive\Desktop\CAP STONE PROJECT\experiments\partE_drift.csv (2570 bytes)
+```
+
+Notes: KS + PSI (10 reference-quantile bins, duplicate edges dropped, 1e-4 epsilon added to
+empty bins before renormalising). `promo_used` collapses to 1 bin (binary feature) so PSI is
+0. `prep_time_min` and `rider_load` are monitored but flagged as `not_model_feature=True` in
+the CSV (they are inputs, but the drift watch keeps them visible). Weather PSI is over
+`clear/rain/heavy_rain/missing` (categorical). The shifted scenario makes `distance_km`
+significant (PSI 4.889613, KS 0.617845) and `weather` significant (PSI 0.232559) as expected;
+the real test split shows no drift (all PSI < 0.1).
