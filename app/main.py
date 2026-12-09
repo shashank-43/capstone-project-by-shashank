@@ -32,9 +32,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
+from collections import deque
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from threading import Lock
+from typing import Any, Literal
 
 import joblib
 import pandas as pd
@@ -52,6 +56,9 @@ ETA_MODEL_PATH = ROOT / "models" / "eta_pipeline.joblib"
 CANCEL_MODEL_PATH = ROOT / "models" / "cancel_pipeline.joblib"
 CANCEL_THRESHOLD_PATH = ROOT / "models" / "cancel_threshold.json"
 RAG_THRESHOLD_PATH = ROOT / "models" / "rag_threshold.json"
+
+LOG_PATH = ROOT / "logs" / "predictions.jsonl"
+GAUGE_WINDOW = 100
 
 # Column order does not matter to the pipeline (it selects by name), but the API
 # renders exactly the eleven fields accepted from a client.
@@ -82,6 +89,84 @@ def sha256_file(path: Path) -> str:
 def model_version(name: str, path: Path) -> str:
     """Stable version string tied to the bytes actually loaded."""
     return f"{name}@{sha256_file(path)[:12]}"
+
+
+class Metrics:
+    """In-memory counters/gauges for the served prediction endpoints.
+
+    `cancel_flag_window` is a fixed-size queue of the last `GAUGE_WINDOW`
+    cancel-risk flags, so the gauge is "share flagged in the last 100" rather
+    than a lifetime average that would hide recent shifts.
+    """
+
+    def __init__(self, window: int = GAUGE_WINDOW) -> None:
+        self.window = window
+        self.lock = Lock()
+        self.total_predictions = 0
+        self.total_errors = 0
+        self.latencies_ms: list[float] = []
+        self.cancel_flag_window: deque[int] = deque(maxlen=window)
+
+    def record(self, *, endpoint: str, latency_ms: float, flag: int | None = None, error: bool = False) -> None:
+        with self.lock:
+            self.total_predictions += 1
+            if error:
+                self.total_errors += 1
+            self.latencies_ms.append(latency_ms)
+            if endpoint == "/predict/cancel-risk" and flag is not None:
+                self.cancel_flag_window.append(int(flag))
+
+    def snapshot(self) -> dict[str, Any]:
+        with self.lock:
+            latencies = list(self.latencies_ms)
+            window = list(self.cancel_flag_window)
+            total = self.total_predictions
+            errors = self.total_errors
+        ordered = sorted(latencies)
+        def pct(p: float) -> float | None:
+            if not ordered:
+                return None
+            # Nearest-rank on the sorted list (1-based rank).
+            rank = max(1, int(-(-p * len(ordered) // 100)))  # ceil
+            idx = min(rank, len(ordered)) - 1
+            return float(ordered[idx])
+        flagged = sum(window)
+        return {
+            "total_predictions": total,
+            "total_errors": errors,
+            "latency_ms": {
+                "count": len(ordered),
+                "p50": pct(50),
+                "p95": pct(95),
+                "p99": pct(99),
+            },
+            "cancel_flag_gauge": {
+                "window_size": self.window,
+                "observations_in_window": len(window),
+                "flagged_in_window": flagged,
+                "share_flagged_last_100": (flagged / len(window)) if window else None,
+            },
+        }
+
+
+def append_prediction_log(record: dict[str, Any], log_path: Path = LOG_PATH) -> None:
+    """Append one JSON line. The record must never contain raw bodies/PII/keys."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def log_prediction(*, endpoint: str, model_version: str, prediction: Any, confidence: Any, latency_ms: float) -> None:
+    append_prediction_log(
+        {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "model_version": model_version,
+            "endpoint": endpoint,
+            "prediction": prediction,
+            "confidence": confidence,
+            "latency_ms": round(latency_ms, 3),
+        }
+    )
 
 
 # --------------------------------------------------------------------- schemas
@@ -162,6 +247,7 @@ async def lifespan(app: FastAPI):
     app.state.rag_threshold = float(rag_meta["threshold"])
     app.state.eta_version = model_version("eta_pipeline", ETA_MODEL_PATH)
     app.state.cancel_version = model_version("cancel_pipeline", CANCEL_MODEL_PATH)
+    app.state.metrics = Metrics()
     yield
 
 
@@ -247,20 +333,41 @@ def info(request: Request) -> dict:
 @app.post("/predict/eta", response_model=EtaResponse)
 def predict_eta(payload: OrderFeatures, request: Request) -> EtaResponse:
     _require_state(request)
+    started = time.perf_counter()
     frame = request_frame(payload)
     estimate = float(request.app.state.eta_pipeline.predict(frame)[0])
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    request.app.state.metrics.record(endpoint="/predict/eta", latency_ms=latency_ms)
+    log_prediction(
+        endpoint="/predict/eta",
+        model_version=request.app.state.eta_version,
+        prediction=round(estimate, 6),
+        confidence=None,
+        latency_ms=latency_ms,
+    )
     return EtaResponse(eta_minutes=estimate, model_version=request.app.state.eta_version)
 
 
 @app.post("/predict/cancel-risk", response_model=CancelResponse)
 def predict_cancel_risk(payload: OrderFeatures, request: Request) -> CancelResponse:
     _require_state(request)
+    started = time.perf_counter()
     frame = request_frame(payload)
     probability = float(request.app.state.cancel_pipeline.predict_proba(frame)[0, 1])
     threshold = float(request.app.state.cancel_threshold)
+    flag = int(probability >= threshold)
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    request.app.state.metrics.record(endpoint="/predict/cancel-risk", latency_ms=latency_ms, flag=flag)
+    log_prediction(
+        endpoint="/predict/cancel-risk",
+        model_version=request.app.state.cancel_version,
+        prediction=flag,
+        confidence=round(probability, 6),
+        latency_ms=latency_ms,
+    )
     return CancelResponse(
         cancel_probability=probability,
-        flag=int(probability >= threshold),
+        flag=flag,
         threshold=threshold,
         model_version=request.app.state.cancel_version,
     )
@@ -269,6 +376,7 @@ def predict_cancel_risk(payload: OrderFeatures, request: Request) -> CancelRespo
 @app.post("/support/ask", response_model=AskResponse)
 def support_ask(payload: AskRequest, request: Request) -> AskResponse:
     _require_state(request)
+    started = time.perf_counter()
     screening = screen_input(payload.question)
     guardrails: dict = {
         "input_level1": screening["level1"],
@@ -281,6 +389,15 @@ def support_ask(payload: AskRequest, request: Request) -> AskResponse:
 
     # A blocked request never reaches retrieval or the model.
     if screening["action"] == "block":
+        latency_ms = (time.perf_counter() - started) * 1000.0
+        request.app.state.metrics.record(endpoint="/support/ask", latency_ms=latency_ms)
+        log_prediction(
+            endpoint="/support/ask",
+            model_version=f"rag-threshold@{request.app.state.rag_threshold:.2f}",
+            prediction="refused",
+            confidence=0.0,
+            latency_ms=latency_ms,
+        )
         return AskResponse(
             answer=screening["response"],
             refused=True,
@@ -292,6 +409,15 @@ def support_ask(payload: AskRequest, request: Request) -> AskResponse:
 
     # Self-harm is answered supportively by policy, so it is not a refusal.
     if screening["action"] == "supportive":
+        latency_ms = (time.perf_counter() - started) * 1000.0
+        request.app.state.metrics.record(endpoint="/support/ask", latency_ms=latency_ms)
+        log_prediction(
+            endpoint="/support/ask",
+            model_version=f"rag-threshold@{request.app.state.rag_threshold:.2f}",
+            prediction="supportive",
+            confidence=0.0,
+            latency_ms=latency_ms,
+        )
         return AskResponse(
             answer=screening["response"],
             refused=False,
@@ -305,6 +431,15 @@ def support_ask(payload: AskRequest, request: Request) -> AskResponse:
         result = answer(payload.question, threshold=request.app.state.rag_threshold)
     except Exception as exc:  # missing Chroma store or offline weights in a container
         guardrails["retrieval_error"] = type(exc).__name__
+        latency_ms = (time.perf_counter() - started) * 1000.0
+        request.app.state.metrics.record(endpoint="/support/ask", latency_ms=latency_ms, error=True)
+        log_prediction(
+            endpoint="/support/ask",
+            model_version=f"rag-threshold@{request.app.state.rag_threshold:.2f}",
+            prediction="error_refusal",
+            confidence=0.0,
+            latency_ms=latency_ms,
+        )
         return AskResponse(
             answer=REFUSAL,
             refused=True,
@@ -321,6 +456,15 @@ def support_ask(payload: AskRequest, request: Request) -> AskResponse:
         "cards_masked": scrubbed["cards_masked"],
         "links_removed": scrubbed["links_removed"],
     }
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    request.app.state.metrics.record(endpoint="/support/ask", latency_ms=latency_ms)
+    log_prediction(
+        endpoint="/support/ask",
+        model_version=f"rag-threshold@{request.app.state.rag_threshold:.2f}",
+        prediction="refused" if result.refused else "answered",
+        confidence=round(result.top_similarity, 6),
+        latency_ms=latency_ms,
+    )
     return AskResponse(
         answer=scrubbed["safe"],
         refused=result.refused,

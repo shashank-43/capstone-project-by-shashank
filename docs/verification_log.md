@@ -112,3 +112,75 @@ pretending the model changed.
 The 5% minority floor is a configurable release policy, not a statistical law: a naturally
 rare event would fail it, so `--min-minority-share` exists to lower it only with a written
 risk acceptance. Here cancellations are 6.54% of training rows.
+
+
+## 3. Monitoring + structured logging — `mlops/monitoring.py` (Part E, unit 4)
+
+```
+set PYTHONPATH=.
+python mlops/monitoring.py
+```
+
+Output:
+
+```
+=== monitoring snapshot (simulated /predict/cancel-risk requests) ===
+requests_sent: 200
+status_counts: {200: 200}
+counter.total_predictions: 200
+counter.total_errors: 0
+gauge.cancel_flag_last_100: 18/100 = 0.180000
+latency_ms.count: 200
+latency_ms.p50: 11.574
+latency_ms.p95: 12.388
+latency_ms.p99: 13.784
+latency_ms.min: 10.916
+latency_ms.max: 63.048
+log_path: C:\Users\aryou\OneDrive\Desktop\CAP STONE PROJECT\logs\predictions.jsonl
+log_lines_before: 0
+log_lines_after: 200
+log_lines_added: 200
+p99_note: P99 matters more than the average because it shows the worst tail latency real users hit; an acceptable average can hide a small but painful share of slow requests that break user trust or SLOs.
+log_tail_keys: timestamp,model_version,endpoint,prediction,confidence,latency_ms
+log_tail_row: {"timestamp": "2026-12-09T16:00:32.752405+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.508187, "latency_ms": 8.177}
+log_tail_row: {"timestamp": "2026-12-09T16:00:32.765354+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.131315, "latency_ms": 7.782}
+log_tail_row: {"timestamp": "2026-12-09T16:00:32.777426+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.139488, "latency_ms": 8.51}
+```
+
+Interpretation (one sentence, as required): P99 matters more than the average because it
+shows the worst tail latency real users hit; an acceptable average can hide a small but
+painful share of slow requests that break user trust or SLOs.
+
+The 200 requests were sent through `fastapi.testclient.TestClient` (context-manager form,
+so startup loaded the real joblib artefacts). The in-service counter recorded 200 total
+predictions and 0 errors; the gauge recorded 18/100 flagged in the last 100 cancel-risk
+predictions (share 0.180000, threshold 0.59).
+
+### 20 sample JSONL prediction log lines
+
+The log is written to `logs/predictions.jsonl` (gitignored). Each line contains only
+`timestamp`, `model_version`, `endpoint`, `prediction`, `confidence`, `latency_ms` — no
+raw request body, no PII, no keys. First 20 lines from this run:
+
+```json
+{"timestamp": "2026-12-09T16:00:30.429039+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.156017, "latency_ms": 56.187}
+{"timestamp": "2026-12-09T16:00:30.443129+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 1, "confidence": 0.724424, "latency_ms": 8.911}
+{"timestamp": "2026-12-09T16:00:30.454227+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.121104, "latency_ms": 8.331}
+{"timestamp": "2026-12-09T16:00:30.466768+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.034551, "latency_ms": 8.08}
+{"timestamp": "2026-12-09T16:00:30.478784+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 1, "confidence": 0.917622, "latency_ms": 7.885}
+{"timestamp": "2026-12-09T16:00:30.490107+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.340745, "latency_ms": 7.78}
+{"timestamp": "2026-12-09T16:00:30.502408+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.455885, "latency_ms": 8.676}
+{"timestamp": "2026-12-09T16:00:30.513480+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.181237, "latency_ms": 7.623}
+{"timestamp": "2026-12-09T16:00:30.525388+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.447121, "latency_ms": 7.741}
+{"timestamp": "2026-12-09T16:00:30.538774+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.128154, "latency_ms": 9.227}
+{"timestamp": "2026-12-09T16:00:30.550543+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 1, "confidence": 0.627639, "latency_ms": 7.741}
+{"timestamp": "2026-12-09T16:00:30.562207+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.133668, "latency_ms": 7.837}
+{"timestamp": "2026-12-09T16:00:30.572782+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.198128, "latency_ms": 7.855}
+{"timestamp": "2026-12-09T16:00:30.585332+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.413914, "latency_ms": 7.913}
+{"timestamp": "2026-12-09T16:00:30.597367+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.135299, "latency_ms": 7.637}
+{"timestamp": "2026-12-09T16:00:30.608406+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.337818, "latency_ms": 7.672}
+{"timestamp": "2026-12-09T16:00:30.620172+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.079886, "latency_ms": 8.214}
+{"timestamp": "2026-12-09T16:00:30.631926+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 1, "confidence": 0.653871, "latency_ms": 7.708}
+{"timestamp": "2026-12-09T16:00:30.643628+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 1, "confidence": 0.695499, "latency_ms": 7.809}
+{"timestamp": "2026-12-09T16:00:30.654185+00:00", "model_version": "cancel_pipeline@5b0840fc8ca2", "endpoint": "/predict/cancel-risk", "prediction": 0, "confidence": 0.151351, "latency_ms": 7.835}
+```
