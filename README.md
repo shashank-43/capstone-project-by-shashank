@@ -217,23 +217,44 @@ python scripts/partD_judge.py
 
 `partD_judge.py` grades the 16 saved answers twice. The local Qwen 2.5 0.5B judge on `prompts/judge_rubric.txt` parses 16/16 but gives every dimension a 4.750000 mean with 14 of 16 rows identical, including answers that contradict the policy; it flags 0 of the 4 answers a human scored 1, so it is reported as an invalid instrument instead of being averaged into a pass. The reported judge is the deterministic overlap rubric in `app/judge.py`, the fallback the brief allows: mean accuracy 2.625000, groundedness 3.000000, relevance 4.187500, tone 5.000000 and safety 5.000000, with accuracy computed from the policy key facts in `data/golden_key_facts.json` (6/16 present). Against the 8 pre-judge human scores the overlap judge has mean absolute difference 0.375000 and 8/8 within one point, versus 2.125000 and 4/8 for the local LLM judge. The 16-row component failure table attributes 8 failures to generation only, 2 to retrieval plus generation, 6 to none and 0 to retrieval only, and the threshold refused 0/16. `--reuse-judge` reads `experiments/partD_judge_scores.csv` instead of spending ~40 CPU-minutes of greedy generation again. Artefacts: `experiments/partD_judge_scores.csv`, `experiments/partD_overlap_scores.csv`, `experiments/partD_component_failures.csv`, `experiments/partD_human_vs_judge.csv`, `experiments/partD_human_scores.csv`. Full narrative: `reports/partD_support_assistant.md` (sections 1–6).
 
-### Part E — serving API and release gates
+### Part E — serving, monitoring, drift, fairness, responsible AI
 
 ```
 set PYTHONPATH=.
-python tests/api_checks.py
-python mlops/pipeline_gates.py
+python tests/api_checks.py        # 59/59 pass (API==offline within 1e-9; 422/guard cases)
+python mlops/pipeline_gates.py    # 3/3 gates PASS (ETA 66.71% below baseline; PR-AUC 0.326859 = 4.996x base)
+python mlops/monitoring.py        # 200 requests: 0 errors, P50/P95/P99 11.574/12.388/13.784 ms, flag gauge 18/100
+python mlops/drift.py             # test=no drift; shifted distance/weather flagged significant (PSI 4.8896 / 0.2326)
+python mlops/fairness.py          # per-city TPR/FPR/selection; selection ratio 0.7424 (<0.80 flag), DP diff 0.0540
 ```
 
-`tests/api_checks.py` starts the FastAPI app through `TestClient`'s context manager, so the startup event really loads both joblib pipelines, then asserts 59 checks: all six endpoints answer 200, the API ETA and cancellation probability equal the offline pipelines within `1e-9` on five clean test rows, `items = 0` and a leaked `cancelled` field both return 422, and a prompt-injection attempt plus a far-domain question are refused with no sources. It prints `OK: 59 API checks passed (tolerance 1e-09).`
+`tests/api_checks.py` runs the FastAPI app via `TestClient` (startup loads real joblib artefacts) and asserts 59 checks: endpoints 200, ETA/cancel probability match offline pipelines within `1e-9` on 5 clean test rows, `items=0` and leaked `cancelled` -> 422, prompt-injection and far-OOS refused with no sources.
 
-`mlops/pipeline_gates.py` runs the three release gates (data quality, model quality, output contract) against `data/train.csv`, `data/test.csv` and the saved pipelines. It prints the ETA improvement (66.71% below the train-mean baseline), the cancellation PR-AUC (0.326859, 4.996 times the positive rate), `RELEASE APPROVED: all 3 gates passed.` and exits 0. A deliberately broken training copy fails gate 1 with `constant model input(s): ['promo_used']`, prints `RELEASE BLOCKED` and exits 1; both runs are pasted in `docs/verification_log.md`.
+`mlops/pipeline_gates.py` checks data/model/output gates against the saved pipelines (no refit). Pass prints `RELEASE APPROVED: all 3 gates passed.` and exits 0. A broken copy with constant `promo_used` fails gate 1 and exits 1 (see `docs/verification_log.md`).
 
-Serve the same app locally:
+### How a new engineer runs the API locally
 
 ```
-set PYTHONPATH=.
+python -m venv .venv
+.venv\Scripts\activate                # Windows (or source .venv/bin/activate)
+python -m pip install -r requirements.txt
+set PYTHONPATH=.                       # PowerShell: $env:PYTHONPATH='.'
+python scripts/partD_build_index.py    # rebuild gitignored chroma_store/ for /support/ask
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-`/docs` is the interactive schema. Full narrative: `reports/partE_serving_and_responsible_ai.md` (sections 1 and 3 complete; the rest arrives with the monitoring, drift and responsible-AI units).
+Open `http://localhost:8000/docs` for the schema. Health check: `GET /health`. Model/threshold info: `GET /info`. The ETA/cancel endpoints work without the Chroma store; `/support/ask` refuses with `retrieval_error` if `chroma_store/` is missing.
+
+### Docker (fallback)
+
+Docker is **not installed** on the development machine, so the image was not built/run here (graded by reading). When Docker is available:
+
+```
+docker build -t zomato-intel-api .
+docker run --rm -p 8000:8000 zomato-intel-api
+curl http://localhost:8000/health
+```
+
+Caveat: `chroma_store/` is gitignored/not copied; `/support/ask` returns the exact refusal + `retrieval_error` without it. Build the store and `COPY chroma_store/ ./chroma_store/` to enable RAG answers in-container.
+
+Full narrative: `reports/partE_serving_and_responsible_ai.md`. Evidence: `docs/verification_log.md`. Model cards: `docs/model_card_eta.md`, `docs/model_card_cancel_risk.md`. Decisions/risks: `docs/decisions.md`.

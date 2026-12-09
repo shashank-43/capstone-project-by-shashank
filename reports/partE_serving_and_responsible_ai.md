@@ -1,8 +1,6 @@
 # Part E — Serving, MLOps and responsible AI
 
-**Status (8 Dec 2026):** sections 1 and 3 complete and verified. Sections 2, 4, 5, 6 and 7
-are added as their units are finished. Every number below is printed by the committed
-code and reproduced in `docs/verification_log.md`.
+**Status (9 Dec 2026):** sections 1-7 complete and verified. Every number below is printed by the committed code and reproduced in `docs/verification_log.md`.
 
 The service runs the exact artefacts produced by Parts B and D: the two joblib pipelines in
 `models/`, the persisted decision thresholds in `models/cancel_threshold.json` and
@@ -170,3 +168,66 @@ failed` and exits 1. The model and output gates still pass because the fitted pi
 the test split are unchanged, which is the correct attribution: the defect is in the
 training data, not in the model. Both runs are pasted verbatim in
 `docs/verification_log.md`.
+
+
+---
+
+## 2. Packaging and configuration
+
+- `requirements.txt` pins direct dependencies (CPU-only torch via extra index URL inside the file). Install with `python -m pip install -r requirements.txt`.
+- `Dockerfile` uses `python:3.12-slim`, sets `PYTHONPATH=/app`, installs `libgomp1` (needed by XGBoost on Debian slim), copies `requirements.txt` then installs deps before copying code (layer caching), copies only runtime artefacts (`app/`, `src/`, `guardrails/`, `mlops/`, `models/`, `prompts/`, small JSON data files), exposes 8000 and runs `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+- `.dockerignore` excludes `.git`, venvs, caches, `chroma_store/`, `logs/`, CSV data, experiments/reports/docs/tests/scripts.
+- **Docker not installed** on the dev machine (`docker --version` not recognized). This is the brief's accepted fallback: the Dockerfile is graded by reading; the API was run locally (Uvicorn/TestClient). Evidence in `docs/verification_log.md` section 6.
+- Container caveat: `chroma_store/` is gitignored and not copied. `/health`, `/info`, `/predict/eta`, `/predict/cancel-risk` work; `/support/ask` returns the exact refusal string with `refused=true` and `retrieval_error` when the store is missing. Build the store (`python scripts/partD_build_index.py`) and add `COPY chroma_store/ ./chroma_store/` to enable RAG answers.
+
+## 4. Logging and monitoring
+
+### Structured prediction logs
+`app/main.py` writes one JSON line per prediction request to `logs/predictions.jsonl` (gitignored) with fields: `timestamp` (UTC ISO), `model_version`, `endpoint`, `prediction`, `confidence`, `latency_ms`. It never logs raw request bodies, PII, or secrets. (See verification log section 3 for 20 sample lines.)
+
+### Metrics
+`mlops/monitoring.py` sends 200 simulated `/predict/cancel-risk` requests via `TestClient` and reports:
+- counter: `total_predictions=200`, `total_errors=0`
+- gauge: share flagged in the last 100 = `18/100 = 0.180000` (window of 100)
+- latency (ms): P50 `11.574`, P95 `12.388`, P99 `13.784`, min `10.916`, max `63.048` (n=200)
+
+**Why P99 matters more than the average:** P99 shows the worst tail latency real users hit; an acceptable average can hide a small but painful share of slow requests that break user trust or SLOs.
+
+## 5. Drift checks
+
+`mlops/drift.py` compares reference `data/train.csv` (9,568) against (a) `data/test.csv` and (b) a shifted test copy (`distance_km + 4`, other-weather rows relabelled to `heavy_rain` until heavy_rain is exactly 598/2,392 = 25%, seed 42). Method: two-sample KS + PSI (10 reference-quantile bins, duplicate edges dropped, 1e-4 epsilon on empty bins then renormalised). Weather PSI is categorical over `clear/rain/heavy_rain/missing`. `prep_time_min` and `rider_load` are monitored but marked `not_model_feature=True` in the CSV (kept visible as inputs). Thresholds: <0.1 none, 0.1-0.2 monitor, >0.2 significant.
+
+Results (`experiments/partE_drift.csv`):
+- `test_vs_train`: all PSI < 0.003 (none). Largest KS 0.014361 (prep_time_min, p=0.832).
+- `shifted_vs_train`: `distance_km` PSI **4.889613** (KS 0.617845, p~0) = significant; `weather` PSI **0.232559** = significant. All other features unchanged (none).
+- `promo_used` collapses to 1 bin (binary) -> PSI 0.0 in both comparisons, as expected.
+
+The check correctly flags the injected shift and stays quiet on the real test split.
+
+## 6. Fairness, privacy, model cards, human oversight
+
+### Fairness (cancel-risk, test, threshold 0.59)
+Per-city metrics (`mlops/fairness.py`, `experiments/partE_fairness.csv`): selection rates 0.1556 (Delhi) to 0.2095 (Mumbai); TPR 0.5122 (Pune) to 0.6207 (Hyderabad/Mumbai); FPR 0.1318-0.1855; precision 0.1636-0.2530. Aggregate: demographic parity difference 0.053968, equal-opportunity difference 0.108495, selection ratio 0.742424 (< 0.80, flagged).
+
+**Interpretation (honest):** positives per city are small (25-41 of 157 total), so TPR/FPR are noisy. The <0.80 selection ratio (Mumbai vs Delhi) is a monitoring signal, not proof of unfair treatment. **Mitigation:** calibrate per-city thresholds or retrain with a fairness constraint; **trade-off:** equalising one rate can worsen another (e.g. FPR) or reduce overall cost performance at the business threshold.
+
+### Privacy / data handling
+- No real PII: dataset is synthetic (generator seed 2026). `customer_id`/`order_id` are identifiers and are excluded from model features.
+- API request schema is minimal (11 order-time fields) and `extra="forbid"` rejects post-outcome/leaky fields. Prediction logs store only timestamp/model/endpoint/prediction/confidence/latency — never raw bodies, PII, or keys.
+- Output guard masks e-mails/10-digit mobiles/16-digit card-like numbers and removes non-allow-listed links before support answers leave the service.
+- Model files are joblib/pickle: load only trusted local artefacts (never untrusted uploads).
+
+### Model cards
+- `docs/model_card_eta.md` — intended use, data, overall+city+distance-band metrics (incl. distance-missing segment), limitations, ethics.
+- `docs/model_card_cancel_risk.md` — same plus threshold 0.59, test cost 5,537.21 INR/1,000, and per-city fairness caveat.
+
+### Human oversight
+- Cancellation score is decision support for a cheap proactive action (confirmation call), not automatic cancellation/penalty. Threshold and cost are business-configurable (`cancel_threshold.json`).
+- Support assistant refuses below dense-cosine 0.30 and returns exact refusal; blocked/ supportive cases handled by guardrails before retrieval/generation. Known limits (3 near-OOS leaks, weak 0.5B L2 guard) are documented, so a human can review flagged/low-confidence cases.
+
+## 7. Version control and reproduction
+
+- Repo is git-tracked; work landed as small, pushed commits on distinct days (1-9 Dec) with 5+ word messages. Release/deploy state is the pushed `main` commit (verified with `git status -sb` no-ahead and HEAD == origin/main after each push).
+- Artefacts are versioned by content hash in API responses (`eta_pipeline@29eb982a7a4e`, `cancel_pipeline@5b0840fc8ca2`) and thresholds/metadata are stored in `models/*.json`.
+- Reproduction (from repo root, venv active, `PYTHONPATH=.`): run the verify commands in `SESSION_STATE.md` / README in order (data -> Part B/C/D scripts -> `tests/api_checks.py` -> `mlops/pipeline_gates.py` -> `mlops/monitoring.py` -> `mlops/drift.py` -> `mlops/fairness.py`). All numbers in this report are produced by those commands (see `docs/verification_log.md`).
+- Runtime notes: local CPU-only (Qwen 0.5B cached under user HF cache); `chroma_store/` and `logs/` are gitignored runtime artefacts; Docker unavailable locally (fallback documented).

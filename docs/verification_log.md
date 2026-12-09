@@ -303,3 +303,11 @@ Caveat (also in Dockerfile): `chroma_store/` is gitignored and not copied into t
 returns the exact refusal string with `refused=true` and a `retrieval_error` marker when the
 Chroma store is missing. To enable RAG answers in-container, build the store first
 (`python scripts/partD_build_index.py`) and add `COPY chroma_store/ ./chroma_store/`.
+
+## 7. Fresh-clone reproduction note
+
+Pending (scheduled for 10 Dec): clone the repo fresh, install from `requirements.txt`, run the
+verify commands in order, and paste the pass/fail summary here. Local reruns on 9 Dec after
+monitoring wiring: `tests/api_checks.py` passed 59/59; `mlops/pipeline_gates.py` was not rerun
+(models/data unchanged) but remains the release gate; `mlops/monitoring.py`, `mlops/drift.py`,
+and `mlops/fairness.py` all ran and produced the outputs above.
