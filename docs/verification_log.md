@@ -239,3 +239,67 @@ the CSV (they are inputs, but the drift watch keeps them visible). Weather PSI i
 `clear/rain/heavy_rain/missing` (categorical). The shifted scenario makes `distance_km`
 significant (PSI 4.889613, KS 0.617845) and `weather` significant (PSI 0.232559) as expected;
 the real test split shows no drift (all PSI < 0.1).
+
+
+## 5. Fairness audit — `mlops/fairness.py` (Part E, unit 6)
+
+```
+set PYTHONPATH=.
+python mlops/fairness.py
+```
+
+Output:
+
+```
+=== fairness audit (cancel-risk, test split) ===
+model: C:\Users\aryou\OneDrive\Desktop\CAP STONE PROJECT\models\cancel_pipeline.joblib
+threshold: 0.59
+test_rows: 2392  positives: 157  negatives: 2235
+     city   n  actual_positives  predicted_positive  tp  fp  fn  tn  selection_rate  tpr_recall      fpr  precision
+Bengaluru 518                33                  93  18  75  15 410        0.179537    0.545455 0.154639   0.193548
+    Delhi 450                25                  70  14  56  11 369        0.155556    0.560000 0.131765   0.200000
+Hyderabad 426                29                  72  18  54  11 343        0.169014    0.620690 0.136020   0.250000
+   Mumbai 525                29                 110  18  92  11 404        0.209524    0.620690 0.185484   0.163636
+     Pune 473                41                  83  21  62  20 370        0.175476    0.512195 0.143519   0.253012
+
+demographic_parity_difference (max-min selection rate): 0.053968
+equal_opportunity_difference (max-min TPR): 0.108495
+selection_ratio (min/max selection rate): 0.742424
+selection_ratio_below_0_80: True
+
+interpretation_note: Small per-city positive counts make TPR/FPR unstable;
+a difference here is a signal to monitor, not proof of unfair treatment.
+mitigation_example: calibrate per-city thresholds or retrain with a fairness
+constraint; trade-off: equalising one rate can worsen another (e.g. FPR) or
+reduce overall cost performance at the chosen business threshold.
+
+wrote C:\Users\aryou\OneDrive\Desktop\CAP STONE PROJECT\experiments\partE_fairness.csv (1098 bytes)
+```
+
+## 6. Docker packaging (Part E, unit 2 packaging evidence)
+
+Docker is **not installed** on this machine (the brief's accepted fallback). The image is
+therefore graded by reading `Dockerfile` and `.dockerignore`; the API was run locally with
+Uvicorn/TestClient instead.
+
+```
+docker --version
+```
+
+```
+docker : The term 'docker' is not recognized as the name of a cmdlet, function, script file, or operable program.
+```
+
+Commands that would be used when Docker is available:
+
+```
+docker build -t zomato-intel-api .
+docker run --rm -p 8000:8000 zomato-intel-api
+curl http://localhost:8000/health
+```
+
+Caveat (also in Dockerfile): `chroma_store/` is gitignored and not copied into the image.
+`/health`, `/info`, `/predict/eta`, and `/predict/cancel-risk` work without it; `/support/ask`
+returns the exact refusal string with `refused=true` and a `retrieval_error` marker when the
+Chroma store is missing. To enable RAG answers in-container, build the store first
+(`python scripts/partD_build_index.py`) and add `COPY chroma_store/ ./chroma_store/`.

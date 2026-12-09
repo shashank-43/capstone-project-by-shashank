@@ -1,0 +1,42 @@
+# Git / local
+.git
+.gitignore
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Secrets / env
+.env
+.env.*
+*.key
+
+# Large/local-only runtime artifacts not needed in image
+chroma_store/
+logs/
+*.pdf
+CAPSTONE_EVAL_NOTES.md
+SESSION_STATE.md
+
+# Data / experiments not needed to serve the API (keep only the small JSON files copied explicitly)
+data/*.csv
+data/generate_data.py
+experiments/
+reports/
+docs/
+tests/
+scripts/
+
+# Not needed for runtime
+.pytest_cache/
