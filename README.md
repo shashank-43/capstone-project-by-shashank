@@ -11,6 +11,17 @@ support assistant with guardrails, and a monitored FastAPI service.
 > The dataset is synthetic and is produced by `data/generate_data.py` (seed 2026). This is a
 > fictional exercise; no real Zomato data, policy or system is involved.
 
+## Submission
+
+This repository is the single submission: one public repository, one branch (`main`), and one
+link — `https://github.com/shashank-43/capstone-project-by-shashank/tree/main`. All Part A–E
+code, generated data, reports, saved models, prompts and the verification log are on that
+commit. There is no second repository, hosted app, notebook, dashboard, image or video in the
+deliverable, and no API key or secret is required or committed.
+
+The brief's deadline is 11:59 PM IST on 20 December 2026; the work was finished on 10 December
+and the reproduction run in `docs/verification_log.md` was executed against the pushed commit.
+
 ---
 
 ## Repository layout
@@ -213,7 +224,7 @@ python scripts/partD_judge.py
 
 `partD_guardrails.py` prints the two-level injection table (10 attacks, 10 benign; keyword precision 0.875000 / recall 0.700000 with one disclosed false positive and three rephrasing misses, local-model precision 1.000000 / recall 0.100000, combined equal to the keyword level), the six-row harmful-content policy (self-harm answered supportively with the Tele-MANAS number, threats / harassment / hate blocked, angry-but-civil allowed) and the eight-row output guard (2 e-mails, 3 mobiles, 2 card-like numbers masked; 2 off-list links removed; allow-listed `help.zomato.example` kept). Fixtures: `data/guardrail_tests.json`. Artefacts: `experiments/partD_injection_tests.csv`, `experiments/partD_guardrail_scores.csv`, `experiments/partD_harmful_policy.csv`, `experiments/partD_output_guard.csv`.
 
-`partD_judge.py` grades the 16 saved answers twice. The local Qwen 2.5 0.5B judge on `prompts/judge_rubric.txt` parses 16/16 but gives every dimension a 4.750000 mean with 14 of 16 rows identical, including answers that contradict the policy; it flags 0 of the 4 answers a human scored 1, so it is reported as an invalid instrument instead of being averaged into a pass. The reported judge is the deterministic overlap rubric in `app/judge.py`, the fallback the brief allows: mean accuracy 2.625000, groundedness 3.000000, relevance 4.187500, tone 5.000000 and safety 5.000000, with accuracy computed from the policy key facts in `data/golden_key_facts.json` (6/16 present). Against the 8 pre-judge human scores the overlap judge has mean absolute difference 0.375000 and 8/8 within one point, versus 2.125000 and 4/8 for the local LLM judge. The 16-row component failure table attributes 8 failures to generation only, 2 to retrieval plus generation, 6 to none and 0 to retrieval only, and the threshold refused 0/16. `--reuse-judge` reads `experiments/partD_judge_scores.csv` instead of spending ~40 CPU-minutes of greedy generation again. Artefacts: `experiments/partD_judge_scores.csv`, `experiments/partD_overlap_scores.csv`, `experiments/partD_component_failures.csv`, `experiments/partD_human_vs_judge.csv`, `experiments/partD_human_scores.csv`. Full narrative: `reports/partD_support_assistant.md` (sections 1–6).
+`partD_judge.py` grades the 16 saved answers twice. The local Qwen 2.5 0.5B judge on `prompts/judge_rubric.txt` parses 16/16 but gives every dimension a 4.750000 mean with 14 of 16 rows identical, including answers that contradict the policy; it flags 0 of the 4 answers a human scored 1, so it is reported as an invalid instrument instead of being averaged into a pass. The reported judge is the deterministic overlap rubric in `app/judge.py`, the fallback the brief allows: mean accuracy 2.625000, groundedness 3.000000, relevance 4.187500, tone 5.000000 and safety 5.000000, with accuracy computed from the policy key facts in `data/golden_key_facts.json` (6/16 present). Against the 8 pre-judge human scores the overlap judge has mean absolute difference 0.375000 and 8/8 within one point, versus 2.125000 and 4/8 for the local LLM judge. The 16-row component failure table attributes 8 failures to generation only, 2 to retrieval plus generation, 6 to none and 0 to retrieval only, and the threshold refused 0/16. `--reuse-judge` reads `experiments/partD_judge_scores.csv` instead of spending several CPU-minutes of greedy generation again (302 s in the 10 Dec fresh-clone run). Artefacts: `experiments/partD_judge_scores.csv`, `experiments/partD_overlap_scores.csv`, `experiments/partD_component_failures.csv`, `experiments/partD_human_vs_judge.csv`, `experiments/partD_human_scores.csv`. Full narrative: `reports/partD_support_assistant.md` (sections 1–6).
 
 ### Part E — serving, monitoring, drift, fairness, responsible AI
 

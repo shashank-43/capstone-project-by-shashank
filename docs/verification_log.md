@@ -338,10 +338,97 @@ top-band economics (reported, not hidden):
 
 Artefact: `experiments/partE_oversight_bands.csv` (982 bytes). The 428 band total is the same flag count the output gate in section 2 reports, asserted in code.
 
-## 8. Fresh-clone reproduction note
+## 8. Fresh-clone reproduction - 10 Dec 2026
 
-Pending (scheduled for 10 Dec): clone the repo fresh, install from `requirements.txt`, run the
-verify commands in order, and paste the pass/fail summary here. Local reruns on 9 Dec after
-monitoring wiring: `tests/api_checks.py` passed 59/59; `mlops/pipeline_gates.py` was not rerun
-(models/data unchanged) but remains the release gate; `mlops/monitoring.py`, `mlops/drift.py`,
-and `mlops/fairness.py` all ran and produced the outputs above.
+A clean clone of the pushed commit was reproduced end to end on a fresh virtual environment.
+
+```
+git clone https://github.com/shashank-43/capstone-project-by-shashank.git clone_10dec
+cd clone_10dec
+git rev-parse HEAD           -> 9726313 (same as origin/main)
+python -m venv .venv && .venv\Scripts\python -m pip install -r requirements.txt   -> exit 0
+$env:PYTHONPATH='.'; .venv\Scripts\python.exe <script>       (21 steps, README order)
+```
+
+The clone contains 105 tracked files and none of the gitignored runtime artefacts
+(`chroma_store/`, `logs/predictions.jsonl`, venv, PDF, local notes). Dependencies installed from
+`requirements.txt` alone: numpy 2.5.5, pandas 3.1.2, torch 2.15.0+cpu, transformers 5.24.1,
+chromadb 1.5.9, fastapi 0.165.0.
+
+### Step results — 21 of 21 exit 0, 21 min 05 s wall clock
+
+| step | exit | seconds |
+|---|---|---|
+| `data/generate_data.py` | 0 | 0.9 |
+| `scripts/partA_clean_and_audit.py` | 0 | 2.2 |
+| `scripts/partB_eta_stage1.py` | 0 | 9.6 |
+| `scripts/partB_eta_stage2.py` | 0 | 164.1 |
+| `scripts/partB_cancel_stage1.py` | 0 | 12.9 |
+| `scripts/partB_cancel_stage2.py` | 0 | 29.3 |
+| `scripts/partB_cancel_stage3.py` | 0 | 9.8 |
+| `scripts/partC_segmentation.py` | 0 | 2.7 |
+| `scripts/partC_anomaly_recsys.py` | 0 | 3.0 |
+| `scripts/partD_triage.py` | 0 | 557.8 |
+| `scripts/partD_build_index.py` | 0 | 11.4 |
+| `scripts/partD_retrieval_eval.py` | 0 | 13.1 |
+| `scripts/partD_rag.py` | 0 | 73.8 |
+| `scripts/partD_guardrails.py` | 0 | 24.1 |
+| `scripts/partD_judge.py` | 0 | 302.3 |
+| `tests/api_checks.py` | 0 | 20.9 |
+| `mlops/pipeline_gates.py` | 0 | 2.6 |
+| `mlops/monitoring.py` | 0 | 15.5 |
+| `mlops/drift.py` | 0 | 2.3 |
+| `mlops/fairness.py` | 0 | 3.0 |
+| `mlops/oversight_bands.py` | 0 | 3.2 |
+
+Key lines printed in the clone (same values as the reports):
+
+- `CLEANED ROW COUNT: 11960`; `train rows: 9568  test rows: 2392  (test_size=0.2, seed=42)`.
+- `baseline TEST RMSE (reporting only): 14.749624 min`; `single test evaluation: RMSE 4.910342 min | MAE 3.537458 | R^2 0.889160`; `chosen-model test RMSE is 66.71% lower than baseline`.
+- `logistic + refund_issued + delivery_time_min: test ROC-AUC 0.997900` (leakage demonstration, reporting only).
+- `mlops/pipeline_gates.py`: `RELEASE APPROVED: all 3 gates passed.`
+- `tests/api_checks.py`: 59 of 59 assertions pass.
+- `mlops/drift.py`: unshifted comparison all `none`; shifted comparison `significant` for `distance_km` (PSI 4.889613) and `weather` (PSI 0.232559).
+- `mlops/fairness.py`: `selection_ratio 0.742424`, `selection_ratio_below_0_80: True`.
+- `mlops/oversight_bands.py`: `band totals equal flagged_at_threshold: 428 == 428`.
+
+### Determinism of the regenerated artefacts
+
+Every script was rerun from scratch, so the clone rebuilt the data, the two joblib pipelines, the
+neural checkpoint, the Chroma index and every experiment CSV. The rebuilt artefacts were then
+compared with the committed bytes:
+
+| artefact | regenerated | committed / recorded | match |
+|---|---|---|---|
+| `data/train.csv` SHA-256 | `6562cc15e32b…67a411` | `data_version` in `experiments/experiment_log.csv` | yes |
+| `models/eta_pipeline.joblib` SHA-256 | `29eb982a7a4e…dd1403ed4` | `29eb982a…` in `reports/partB_eta_model.md` | yes |
+| `models/cancel_pipeline.joblib` SHA-256 | `5b0840fc8ca2…839c4915` | `5b0840fc…` in `reports/partB_cancel_risk.md` | yes |
+| `models/cancel_threshold.json` | unchanged | `git diff --quiet HEAD --` returns 0 | yes |
+| `experiments/experiment_log.csv` | unchanged | git status clean | yes |
+| `experiments/partD_judge_scores.csv`, `partD_overlap_scores.csv` | unchanged | git status clean | yes |
+
+`git status --porcelain` in the clone after the full run reports **two files**, and the only
+differing column in either is the wall-clock timer:
+
+```
+ M experiments/partD_golden_answers.csv
+ M experiments/partD_oos_decisions.csv
+```
+
+| file | rows | columns that differ |
+|---|---|---|
+| `experiments/partD_golden_answers.csv` | 16 | `elapsed_s` only |
+| `experiments/partD_oos_decisions.csv` | 8 | `elapsed_s` only |
+
+Answer text, `refused`, `sources`, `top_similarity`, `top_doc_id`, `threshold`, `expected_rank`,
+`hit_at_3` and every judge score were identical, which means the greedy Qwen 0.5B generation is
+reproducible here and only its measured latency is not. This is stated rather than cleaned away:
+a grader who reruns the chain will see those two files dirty, and that is expected.
+
+### What this run does and does not prove
+
+It proves the committed code, pinned dependencies, fixed seeds and saved artefacts reproduce the
+reported numbers from a clean checkout with no local state. It does not prove the Docker image
+builds, because Docker is not installed (section 6), and it does not test a different OS or GPU,
+which the project does not use.
+
