@@ -304,7 +304,41 @@ returns the exact refusal string with `refused=true` and a `retrieval_error` mar
 Chroma store is missing. To enable RAG answers in-container, build the store first
 (`python scripts/partD_build_index.py`) and add `COPY chroma_store/ ./chroma_store/`.
 
-## 7. Fresh-clone reproduction note
+## 7. Human-oversight bands - `mlops/oversight_bands.py` (Part E, unit 6)
+
+Verbatim output of `python mlops/oversight_bands.py` (10 Dec 2026):
+
+```
+=== human-oversight bands (cancel-risk, test split) ===
+model: models/cancel_pipeline.joblib
+no-action edge: 0.59  <- models/cancel_threshold.json
+call edge: 0.80  OOF precision 0.211285 -> 0.377301
+fn_cost_inr: 120  fp_cost_inr: 15  call_cost_inr (assumption): 60
+test_rows: 2392  positives: 157  flagged_at_threshold: 428
+                band probability_range                         action          counterfactual_action  counterfactual_unit_cost_inr  orders  orders_per_1000  actual_cancellations  observed_cancel_rate  cost_if_no_action_per_1000_inr  cost_if_action_per_1000_inr cheaper_option  break_even_unit_cost_inr
+           no_action      [0.00, 0.59)                      no action proactive confirmation message                         15.00    1964           821.07                    68                  0.03                        3,411.37                    12,316.05      no action                      4.15
+confirmation_message      [0.59, 0.80) proactive confirmation message proactive confirmation message                         15.00     320           133.78                    45                  0.14                        2,257.53                     2,006.69         action                     16.88
+  human_support_call      [0.80, 1.01)             human support call             human support call                         60.00     108            45.15                    44                  0.41                        2,207.36                     2,709.03      no action                     48.89
+
+checks:
+  band totals equal flagged_at_threshold: 428 == 428
+  band totals equal test rows: 2392 == 2392
+
+decision reading:
+  no_action              no action cheaper by 8,904.68 INR per 1,000 (break-even unit cost 4.15 INR)
+  confirmation_message   action cheaper   by 250.84 INR per 1,000 (break-even unit cost 16.88 INR)
+  human_support_call     no action cheaper by 501.67 INR per 1,000 (break-even unit cost 48.89 INR)
+
+top-band economics (reported, not hidden):
+  observed cancel rate: 0.407407
+  max call cost that breaks even: 48.89 INR
+  fn value needed at 60 INR per call: 147.27 INR
+  extra spend at 60 INR per call: 501.67 INR per 1,000 orders
+```
+
+Artefact: `experiments/partE_oversight_bands.csv` (982 bytes). The 428 band total is the same flag count the output gate in section 2 reports, asserted in code.
+
+## 8. Fresh-clone reproduction note
 
 Pending (scheduled for 10 Dec): clone the repo fresh, install from `requirements.txt`, run the
 verify commands in order, and paste the pass/fail summary here. Local reruns on 9 Dec after

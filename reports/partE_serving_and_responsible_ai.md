@@ -1,6 +1,6 @@
 # Part E — Serving, MLOps and responsible AI
 
-**Status (9 Dec 2026):** sections 1-7 complete and verified. Every number below is printed by the committed code and reproduced in `docs/verification_log.md`.
+**Status (10 Dec 2026):** sections 1–7 complete and verified. Every number below is printed by the committed code and reproduced in `docs/verification_log.md`.
 
 The service runs the exact artefacts produced by Parts B and D: the two joblib pipelines in
 `models/`, the persisted decision thresholds in `models/cancel_threshold.json` and
@@ -109,6 +109,16 @@ model-used column.
 
 ---
 
+## 2. Packaging and configuration
+
+- `requirements.txt` pins direct dependencies (CPU-only torch via extra index URL inside the file). Install with `python -m pip install -r requirements.txt`.
+- `Dockerfile` uses `python:3.12-slim`, sets `PYTHONPATH=/app`, installs `libgomp1` (needed by XGBoost on Debian slim), copies `requirements.txt` then installs deps before copying code (layer caching), copies only runtime artefacts (`app/`, `src/`, `guardrails/`, `mlops/`, `models/`, `prompts/`, small JSON data files), exposes 8000 and runs `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+- `.dockerignore` excludes `.git`, venvs, caches, `chroma_store/`, `logs/`, CSV data, experiments/reports/docs/tests/scripts.
+- **Docker not installed** on the dev machine (`docker --version` not recognized). This is the brief's accepted fallback: the Dockerfile is graded by reading; the API was run locally (Uvicorn/TestClient). Evidence in `docs/verification_log.md` section 6.
+- Container caveat: `chroma_store/` is gitignored and not copied. `/health`, `/info`, `/predict/eta`, `/predict/cancel-risk` work; `/support/ask` returns the exact refusal string with `refused=true` and `retrieval_error` when the store is missing. Build the store (`python scripts/partD_build_index.py`) and add `COPY chroma_store/ ./chroma_store/` to enable RAG answers.
+
+---
+
 ## 3. Release gates
 
 `mlops/pipeline_gates.py` runs three gates against the artefacts that are actually served
@@ -169,16 +179,7 @@ the test split are unchanged, which is the correct attribution: the defect is in
 training data, not in the model. Both runs are pasted verbatim in
 `docs/verification_log.md`.
 
-
 ---
-
-## 2. Packaging and configuration
-
-- `requirements.txt` pins direct dependencies (CPU-only torch via extra index URL inside the file). Install with `python -m pip install -r requirements.txt`.
-- `Dockerfile` uses `python:3.12-slim`, sets `PYTHONPATH=/app`, installs `libgomp1` (needed by XGBoost on Debian slim), copies `requirements.txt` then installs deps before copying code (layer caching), copies only runtime artefacts (`app/`, `src/`, `guardrails/`, `mlops/`, `models/`, `prompts/`, small JSON data files), exposes 8000 and runs `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
-- `.dockerignore` excludes `.git`, venvs, caches, `chroma_store/`, `logs/`, CSV data, experiments/reports/docs/tests/scripts.
-- **Docker not installed** on the dev machine (`docker --version` not recognized). This is the brief's accepted fallback: the Dockerfile is graded by reading; the API was run locally (Uvicorn/TestClient). Evidence in `docs/verification_log.md` section 6.
-- Container caveat: `chroma_store/` is gitignored and not copied. `/health`, `/info`, `/predict/eta`, `/predict/cancel-risk` work; `/support/ask` returns the exact refusal string with `refused=true` and `retrieval_error` when the store is missing. Build the store (`python scripts/partD_build_index.py`) and add `COPY chroma_store/ ./chroma_store/` to enable RAG answers.
 
 ## 4. Logging and monitoring
 
@@ -197,37 +198,123 @@ training data, not in the model. Both runs are pasted verbatim in
 
 `mlops/drift.py` compares reference `data/train.csv` (9,568) against (a) `data/test.csv` and (b) a shifted test copy (`distance_km + 4`, other-weather rows relabelled to `heavy_rain` until heavy_rain is exactly 598/2,392 = 25%, seed 42). Method: two-sample KS + PSI (10 reference-quantile bins, duplicate edges dropped, 1e-4 epsilon on empty bins then renormalised). Weather PSI is categorical over `clear/rain/heavy_rain/missing`. `prep_time_min` and `rider_load` are monitored but marked `not_model_feature=True` in the CSV (kept visible as inputs). Thresholds: <0.1 none, 0.1-0.2 monitor, >0.2 significant.
 
-Results (`experiments/partE_drift.csv`):
-- `test_vs_train`: all PSI < 0.003 (none). Largest KS 0.014361 (prep_time_min, p=0.832).
-- `shifted_vs_train`: `distance_km` PSI **4.889613** (KS 0.617845, p~0) = significant; `weather` PSI **0.232559** = significant. All other features unchanged (none).
-- `promo_used` collapses to 1 bin (binary) -> PSI 0.0 in both comparisons, as expected.
+Results (`experiments/partE_drift.csv`). Bin count is the number of PSI bins that survive duplicate-edge removal; KS is undefined for the categorical `weather` row.
 
-The check correctly flags the injected shift and stays quiet on the real test split.
+**Table 5a — `data/test.csv` vs `data/train.csv` (no shift injected)**
+
+| feature | model feature | PSI bins | KS | KS p | PSI | flag |
+|---|---|---|---|---|---|---|
+| `items` | yes | 6 | 0.008048 | 0.999620 | 0.000744 | none |
+| `order_value_inr` | yes | 10 | 0.013273 | 0.886114 | 0.001676 | none |
+| `distance_km` | yes | 10 | 0.014177 | 0.847073 | 0.003085 | none |
+| `prep_time_min` | no (monitored input) | 10 | 0.014361 | 0.832381 | 0.002971 | none |
+| `rider_load` | no (monitored input) | 5 | 0.004769 | 1.000000 | 0.000899 | none |
+| `promo_used` | yes | 1 | 0.008048 | 0.999620 | 0.000000 | none |
+| `weather` (categorical) | yes | 4 | n/a | n/a | 0.000682 | none |
+
+**Table 5b — shifted test copy vs `data/train.csv` (`distance_km + 4`; other-weather rows relabelled `heavy_rain` until exactly 598/2,392 = 25%)**
+
+| feature | model feature | PSI bins | KS | KS p | PSI | flag |
+|---|---|---|---|---|---|---|
+| `items` | yes | 6 | 0.008048 | 0.999620 | 0.000744 | none |
+| `order_value_inr` | yes | 10 | 0.013273 | 0.886114 | 0.001676 | none |
+| `distance_km` | yes | 10 | 0.617845 | < 1e-300 | **4.889613** | **significant** |
+| `prep_time_min` | no (monitored input) | 10 | 0.014361 | 0.832381 | 0.002971 | none |
+| `rider_load` | no (monitored input) | 5 | 0.004769 | 1.000000 | 0.000899 | none |
+| `promo_used` | yes | 1 | 0.008048 | 0.999620 | 0.000000 | none |
+| `weather` (categorical) | yes | 4 | n/a | n/a | **0.232559** | **significant** |
+
+`promo_used` collapses to one bin because it is binary, so its PSI is 0 by construction rather than by evidence; the metric cannot detect drift on it and the raw positive rate is checked instead. `prep_time_min` and `rider_load` are monitored even though they are excluded from the model, because a change there is the earliest signal that the order mix has moved.
+
+The check correctly flags the injected shift and stays quiet on the real test split: the largest unshifted PSI is 0.003085, two orders of magnitude below the 0.2 retraining line. **Retraining rule:** a feature above 0.2 on two consecutive weekly comparisons triggers investigation, and retraining only if the monitored precision/recall on labelled outcomes has also fallen; a single flag without performance loss means monitoring, not retraining.
 
 ## 6. Fairness, privacy, model cards, human oversight
 
 ### Fairness (cancel-risk, test, threshold 0.59)
-Per-city metrics (`mlops/fairness.py`, `experiments/partE_fairness.csv`): selection rates 0.1556 (Delhi) to 0.2095 (Mumbai); TPR 0.5122 (Pune) to 0.6207 (Hyderabad/Mumbai); FPR 0.1318-0.1855; precision 0.1636-0.2530. Aggregate: demographic parity difference 0.053968, equal-opportunity difference 0.108495, selection ratio 0.742424 (< 0.80, flagged).
 
-**Interpretation (honest):** positives per city are small (25-41 of 157 total), so TPR/FPR are noisy. The <0.80 selection ratio (Mumbai vs Delhi) is a monitoring signal, not proof of unfair treatment. **Mitigation:** calibrate per-city thresholds or retrain with a fairness constraint; **trade-off:** equalising one rate can worsen another (e.g. FPR) or reduce overall cost performance at the business threshold.
+**Table 6a — per-city decisions at threshold 0.59** (`mlops/fairness.py`, `experiments/partE_fairness.csv`)
 
-### Privacy / data handling
-- No real PII: dataset is synthetic (generator seed 2026). `customer_id`/`order_id` are identifiers and are excluded from model features.
-- API request schema is minimal (11 order-time fields) and `extra="forbid"` rejects post-outcome/leaky fields. Prediction logs store only timestamp/model/endpoint/prediction/confidence/latency — never raw bodies, PII, or keys.
-- Output guard masks e-mails/10-digit mobiles/16-digit card-like numbers and removes non-allow-listed links before support answers leave the service.
-- Model files are joblib/pickle: load only trusted local artefacts (never untrusted uploads).
+| city | orders | actual cancellations | selection rate | TPR (equal opportunity) | FPR | precision |
+|---|---|---|---|---|---|---|
+| Bengaluru | 518 | 33 | 0.1795 | 0.5455 | 0.1546 | 0.1935 |
+| Delhi | 450 | 25 | 0.1556 | 0.5600 | 0.1318 | 0.2000 |
+| Hyderabad | 426 | 29 | 0.1690 | 0.6207 | 0.1360 | 0.2500 |
+| Mumbai | 525 | 29 | 0.2095 | 0.6207 | 0.1855 | 0.1636 |
+| Pune | 473 | 41 | 0.1755 | 0.5122 | 0.1435 | 0.2530 |
+
+Aggregate measures: demographic parity difference **0.053968** (max − min selection rate), equal-opportunity difference **0.108495** (max − min TPR), selection ratio **0.742424** (< 0.80, flagged).
+
+**Interpretation (honest):** positives per city are small (25–41 of 157 total), so TPR and FPR are noisy. The <0.80 selection ratio (Mumbai vs Delhi) is a monitoring signal, not proof of unfair treatment. **Mitigation:** calibrate per-city thresholds or retrain with a fairness constraint; **trade-off:** equalising one rate can worsen another (e.g. FPR) or reduce overall cost performance at the business threshold.
+
+### Privacy and data handling
+
+Every column of the six generated CSVs and every key of the two generated JSON files is classified below. "Identifiers" means it can name or single out a person; "quasi-identifiers" can narrow a person down when joined with other fields; "non-identifying" describes an order, a business entity or an aggregate.
+
+**Table 6b — column classification**
+
+| file | field | class | why |
+|---|---|---|---|
+| `orders.csv` | `order_id` | direct identifier | unique record key; links to other files |
+| `orders.csv` | `customer_id` | direct identifier | joins to a person-level row in `customers.csv` |
+| `orders.csv` | `restaurant_id` | non-identifying | business entity, not a person |
+| `orders.csv` | `order_ts` | quasi-identifier | a timestamp plus city can single out a rare order |
+| `orders.csv` | `city` | quasi-identifier | coarse geography, narrows the population |
+| `orders.csv` | `items`, `order_value_inr`, `distance_km`, `prep_time_min`, `rider_load`, `weather`, `payment_mode`, `promo_used` | non-identifying | order attributes |
+| `orders.csv` | `delivery_time_min`, `cancelled`, `refund_issued` | non-identifying | outcome labels |
+| `restaurants.csv` | `restaurant_id` | non-identifying | business entity |
+| `restaurants.csv` | `cuisine`, `rating`, `avg_prep_min`, `price_tier` | non-identifying | business attributes |
+| `customers.csv` | `customer_id` | direct identifier | person-level key |
+| `customers.csv` | `city` | quasi-identifier | as above |
+| `customers.csv` | `monthly_orders`, `avg_order_value_inr`, `promo_share`, `late_night_share` | non-identifying | behavioural aggregates, no name or contact field |
+| `interactions.csv` | `user_id` | direct identifier | rating-panel key (not the `customer_id` space) |
+| `interactions.csv` | `restaurant_id` | non-identifying | business entity |
+| `interactions.csv` | `rating` | non-identifying | 1–5 score |
+| `tickets.csv` | `ticket_id` | direct identifier | unique record key |
+| `tickets.csv` | `text` | quasi-identifier | free text can contain names or phone numbers if a real customer writes it |
+| `tickets.csv` | `category` | non-identifying | one of six labels |
+| `anomaly_truth.csv` | `order_id` | direct identifier | linkable record key |
+| `help_center.json` | `doc_id` | non-identifying | policy code |
+| `help_center.json` | `text` | non-identifying | public policy text |
+| `golden_set.json` | `question` | non-identifying | hand-written evaluation question |
+| `golden_set.json` | `expected_doc_id` | non-identifying | policy code |
+
+The three JSON fixtures added for Part D (`oos_questions.json`, `guardrail_tests.json`, `golden_key_facts.json`) contain questions, test strings and policy key facts only: no personal data. Web addresses inside the guardrail fixtures are test inputs.
+
+**Definitions.** *Pseudonymisation* replaces direct identifiers with artificial tokens that someone holding the mapping can reverse, so the data stays personal data. *Anonymisation* removes the link irreversibly, so no record can be attributed to a person even with additional data.
+
+**Decision on prediction logs:** logs store **no identifiers at all**, not even pseudonymised ones. A line contains `timestamp`, `model_version`, `endpoint`, `prediction`, `confidence` and `latency_ms`; the request body, `customer_id`, `order_id` and `ticket_id` are never written. There is therefore no mapping table to leak or reverse, and a log line cannot be joined back to an order.
+
+The rest of the data-handling position:
+- No real PII: the dataset is synthetic (`data/generate_data.py`, seed 2026), so no real person is described.
+- The API request schema is minimal (11 order-time fields) and `extra="forbid"` rejects post-outcome/leaky fields before they reach the model.
+- The output guard masks e-mails, ten-digit mobiles and sixteen-digit card-like numbers, and removes non-allow-listed links before a support answer leaves the service.
+- Model files are joblib/pickle: load only trusted local artefacts, never untrusted uploads, because unpickling executes code.
 
 ### Model cards
 - `docs/model_card_eta.md` — intended use, data, overall+city+distance-band metrics (incl. distance-missing segment), limitations, ethics.
 - `docs/model_card_cancel_risk.md` — same plus threshold 0.59, test cost 5,537.21 INR/1,000, and per-city fairness caveat.
 
 ### Human oversight
-- Cancellation score is decision support for a cheap proactive action (confirmation call), not automatic cancellation/penalty. Threshold and cost are business-configurable (`cancel_threshold.json`).
-- Support assistant refuses below dense-cosine 0.30 and returns exact refusal; blocked/ supportive cases handled by guardrails before retrieval/generation. Known limits (3 near-OOS leaks, weak 0.5B L2 guard) are documented, so a human can review flagged/low-confidence cases.
+
+The score is decision support, not an automatic cancellation or penalty. Three bands, priced on the test split by `mlops/oversight_bands.py` (`experiments/partE_oversight_bands.csv`). "Cost if no action" is every actual cancellation in the band at 120 INR; "cost if action" is contacting every order in the band at the action's unit cost.
+
+**Table 6c — oversight bands and their cost at threshold 0.59**
+
+| band | orders per 1,000 | actual cancellations | observed rate | action | cost if no action (INR) | cost if action (INR) | cheaper |
+|---|---|---|---|---|---|---|---|
+| p < 0.59 | 821.07 | 68 | 0.0346 | no action (a 15 INR contact here would cost 12,316.05) | 3,411.37 | 12,316.05 | no action |
+| 0.59 ≤ p < 0.80 | 133.78 | 45 | 0.1406 | proactive confirmation message, 15 INR | 2,257.53 | 2,006.69 | action |
+| p ≥ 0.80 | 45.15 | 44 | 0.4074 | human support call, 60 INR | 2,207.36 | 2,709.03 | no action at 60 INR |
+
+Band totals are asserted to reproduce the 428 flagged orders reported by the output gate, so the policy and the gate cannot drift apart. Edges: 0.59 is the Stage 2b cost-optimal threshold; 0.80 is where OOF precision roughly doubles (0.211285 → 0.377301), read from the committed sweep rather than asserted.
+
+**Honest reading of the top band.** At the brief's 120 INR value for a missed cancellation, a 60 INR call is not cost-justified: the band's break-even call cost is **48.89 INR**, and a prevented cancellation would have to be worth **147.27 INR** for the call to pay for itself. The extra spend is **501.67 INR per 1,000 orders**. The band is kept as the policy for the highest-risk orders because an operations manager calling the 44 orders most likely to be cancelled buys service recovery and complaint avoidance that this table does not price; if that value is judged below 147 INR, the correct action is to cap the call at 48 INR or drop the band, not to leave the table implying a benefit it does not show.
+
+Support assistant oversight: answers below dense-cosine 0.30 are refused with no generation; injection, threat/harassment/hate and self-harm are handled before retrieval; known limits (three near-OOS leaks, a weak 0.5B level-2 guard) are documented so a human reviews flagged and low-confidence cases.
 
 ## 7. Version control and reproduction
 
-- Repo is git-tracked; work landed as small, pushed commits on distinct days (1-9 Dec) with 5+ word messages. Release/deploy state is the pushed `main` commit (verified with `git status -sb` no-ahead and HEAD == origin/main after each push).
+- Repo is git-tracked; work landed as small, pushed commits on distinct days (1-10 Dec) with 5+ word messages. Release/deploy state is the pushed `main` commit (verified with `git status -sb` no-ahead and HEAD == origin/main after each push).
 - Artefacts are versioned by content hash in API responses (`eta_pipeline@29eb982a7a4e`, `cancel_pipeline@5b0840fc8ca2`) and thresholds/metadata are stored in `models/*.json`.
-- Reproduction (from repo root, venv active, `PYTHONPATH=.`): run the verify commands in `SESSION_STATE.md` / README in order (data -> Part B/C/D scripts -> `tests/api_checks.py` -> `mlops/pipeline_gates.py` -> `mlops/monitoring.py` -> `mlops/drift.py` -> `mlops/fairness.py`). All numbers in this report are produced by those commands (see `docs/verification_log.md`).
+- Reproduction (from repo root, venv active, `PYTHONPATH=.`): run the verify commands in `SESSION_STATE.md` / README in order (data -> Part B/C/D scripts -> `tests/api_checks.py` -> `mlops/pipeline_gates.py` -> `mlops/monitoring.py` -> `mlops/drift.py` -> `mlops/fairness.py` -> `mlops/oversight_bands.py`). All numbers in this report are produced by those commands (see `docs/verification_log.md`).
 - Runtime notes: local CPU-only (Qwen 0.5B cached under user HF cache); `chroma_store/` and `logs/` are gitignored runtime artefacts; Docker unavailable locally (fallback documented).

@@ -1,0 +1,4 @@
+band,probability_range,action,unit_cost_inr,counterfactual_action,counterfactual_unit_cost_inr,orders,orders_per_1000,actual_cancellations,observed_cancel_rate,cost_if_no_action_per_1000_inr,cost_if_action_per_1000_inr,action_minus_no_action_per_1000_inr,cheaper_option,break_even_unit_cost_inr,threshold,fn_cost_inr
+no_action,"[0.00, 0.59)",no action,0.0,proactive confirmation message,15.0,1964,821.0702341137123,68,0.034623217922606926,3411.3712374581937,12316.053511705684,8904.68227424749,no action,4.154786150712831,0.59,120.0
+confirmation_message,"[0.59, 0.80)",proactive confirmation message,15.0,proactive confirmation message,15.0,320,133.7792642140468,45,0.140625,2257.5250836120404,2006.688963210702,-250.83612040133835,action,16.875,0.59,120.0
+human_support_call,"[0.80, 1.01)",human support call,60.0,human support call,60.0,108,45.1505016722408,44,0.4074074074074074,2207.3578595317726,2709.030100334448,501.67224080267533,no action,48.888888888888886,0.59,120.0

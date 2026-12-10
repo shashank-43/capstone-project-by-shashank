@@ -193,8 +193,6 @@ python scripts/partC_anomaly_recsys.py
 
 `partC_segmentation.py` prints the 1,800 × 4 standardised customer matrix, the K = 2…7 table with WCSS and Dunn index computed from its definition (K = 3 wins on both: 74.89% WCSS drop, Dunn 0.3342, versus 0.0108 at K = 4 when the minimum inter-cluster distance collapses to 0.0333), the unscaled segment profiles with names and actions, the PCA variance ratios (0.5341 / 0.4046 / 0.0337 / 0.0276, three components for 95%), the loadings and the 2-D centroids. `partC_anomaly_recsys.py` prints the cleaned 11,960-order anomaly comparison (z-score F1 1.000000, IQR 0.869565, Isolation Forest 0.975000 against the 120 injected baskets), the contamination sensitivity table (0.005 / 0.01 / 0.02), the 91.78% interaction-matrix sparsity, the two RMSE values (global mean 1.175105 versus item-based 1.005450) and the three top-5 lists (user 1 → 71, 58, 56, 46, 6; user 2 → 42, 68, 10, 8, 59; user 3 → 1, 11, 12, 13, 14). Artefacts: `experiments/partC_kmeans_sweep.csv`, `experiments/partC_customer_segments.csv`, `experiments/partC_anomaly_methods.csv`, `experiments/partC_anomaly_sensitivity.csv`, `experiments/partC_top5_recommendations.csv`. Full narrative: `reports/partC_customer_intelligence.md`.
 
-Parts D–E reproduction commands are added to this section as each unit is implemented.
-
 ### Part D — support assistant: triage, retrieval, answers, guardrails, judge
 
 ```
@@ -226,11 +224,14 @@ python mlops/pipeline_gates.py    # 3/3 gates PASS (ETA 66.71% below baseline; P
 python mlops/monitoring.py        # 200 requests: 0 errors, P50/P95/P99 11.574/12.388/13.784 ms, flag gauge 18/100
 python mlops/drift.py             # test=no drift; shifted distance/weather flagged significant (PSI 4.8896 / 0.2326)
 python mlops/fairness.py          # per-city TPR/FPR/selection; selection ratio 0.7424 (<0.80 flag), DP diff 0.0540
+python mlops/oversight_bands.py   # 3 bands: 821.07 / 133.78 / 45.15 orders per 1,000; call band breaks even at 48.89 INR
 ```
 
 `tests/api_checks.py` runs the FastAPI app via `TestClient` (startup loads real joblib artefacts) and asserts 59 checks: endpoints 200, ETA/cancel probability match offline pipelines within `1e-9` on 5 clean test rows, `items=0` and leaked `cancelled` -> 422, prompt-injection and far-OOS refused with no sources.
 
 `mlops/pipeline_gates.py` checks data/model/output gates against the saved pipelines (no refit). Pass prints `RELEASE APPROVED: all 3 gates passed.` and exits 0. A broken copy with constant `promo_used` fails gate 1 and exits 1 (see `docs/verification_log.md`).
+
+`mlops/drift.py` compares train against test (no drift) and against an injected shift (distance + weather flagged significant). `mlops/fairness.py` prints the per-city rates behind the 0.7424 selection ratio. `mlops/oversight_bands.py` turns the score into three action bands and prices each one, including the top band's honest break-even: at the modelled 120 INR false-negative value the 60 INR call is not cost-justified (break-even 48.89 INR), which the report states rather than works around.
 
 ### How a new engineer runs the API locally
 
